@@ -76,6 +76,10 @@ static void encode_value(FILE *stream, EValue *value, bool is_root) {
 
   case ETypeKindStr: break;
   case ETypeKindPtr: break;
+
+  case ETypeKindEnum: {
+    encode_str(stream, value->as.variant.name);
+  } break;
   }
 }
 

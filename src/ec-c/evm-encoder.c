@@ -40,6 +40,8 @@ static u32 get_type_size(EType *type) {
 
   case ETypeKindStr: return 8;
   case ETypeKindPtr: return 8;
+
+  case ETypeKindEnum: return get_type_size(&type->_enum->backing_type);
   }
 
   return 0;
@@ -67,6 +69,7 @@ static ValueKind e_type_kind_to_evm_value_kind(ETypeKind kind) {
   case ETypeKindTuple:  return ValueKindUnsigned;
   case ETypeKindStr:    return ValueKindUnsigned;
   case ETypeKindPtr:    return ValueKindUnsigned;
+  case ETypeKindEnum:   return ValueKindUnsigned;
   }
 
   return 0;
@@ -89,6 +92,7 @@ static Value e_value_to_evm_value(EValue *value) {
   case ETypeKindTuple:  return (Value) { ValueKindUnsigned, { ._unsigned = 0 } };
   case ETypeKindStr:    return (Value) { ValueKindUnsigned, { ._unsigned = 0 } };
   case ETypeKindPtr:    return (Value) { ValueKindUnsigned, { ._unsigned = 0 } };
+  case ETypeKindEnum:   return (Value) { ValueKindUnsigned, { ._unsigned = value->as.variant.index } };
   }
 
   return (Value) {0};
@@ -972,6 +976,14 @@ static void _value_to_bytes(Bytes *bytes, EValue *value) {
 
   case ETypeKindStr: break;
   case ETypeKindPtr: break;
+
+  case ETypeKindEnum: {
+    u32 u = value->as.variant.index;
+    DA_APPEND(*bytes, ((u8 *) &u)[0]);
+    DA_APPEND(*bytes, ((u8 *) &u)[1]);
+    DA_APPEND(*bytes, ((u8 *) &u)[2]);
+    DA_APPEND(*bytes, ((u8 *) &u)[3]);
+  } break;
   }
 }
 

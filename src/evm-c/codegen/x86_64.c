@@ -1335,6 +1335,16 @@ static void write_instr(FILE *stream, Instrs *instrs, u32 index,
     ValueKind src_kind = locs->items[instr->as.convert.src_index].kind;
     u32 src_size = locs->items[instr->as.convert.src_index].size;
 
+    if (locs->items[instr->as.convert.src_index].has_imm_value) {
+      write_cstr(stream, "  mov ");
+      write_loc(stream, locs->items + instr->as.convert.dest_index);
+      write_cstr(stream, ",");
+      write_loc(stream, locs->items + instr->as.convert.src_index);
+      write_cstr(stream, "\n");
+
+      break;
+    }
+
     bool needs_convertation = dest_size != src_size && dest_size <= 8 &&
                               src_size <= 8 && dest_size > src_size;
 

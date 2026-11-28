@@ -41,10 +41,21 @@
     DA_APPEND(*(structs), _struct);           \
   } while (0)
 
+#define emit_enum(enums, name, backing_type)  \
+  do {                                        \
+    EEnum _enum = { name, backing_type, {} }; \
+    DA_APPEND(*(enums), _enum);               \
+  } while (0)
+
 #define emit_field(structs, name, type)                            \
   do {                                                             \
     EField field = { name, type };                                 \
     DA_APPEND((structs)->items[(structs)->len - 1].fields, field); \
+  } while (0)
+
+#define emit_variant(enums, name)                               \
+  do {                                                          \
+    DA_APPEND((enums)->items[(enums)->len - 1].variants, name); \
   } while (0)
 
 #define emit_const(consts, name, value) \

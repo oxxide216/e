@@ -25,6 +25,7 @@ static=static
 break=break
 continue=continue
 nobreak=nobreak
+enum=enum
 
 oparen=\(
 cparen=\)
@@ -57,6 +58,7 @@ semi=;
 dot=.
 not=!
 backslash=\\
+tilde=~
 
 int=\-?0-9+
 ident=(a-z|A-Z|_)(a-z|A-Z|_|0-9)*

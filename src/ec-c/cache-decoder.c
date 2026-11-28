@@ -182,6 +182,10 @@ static bool decode_value_impl(Decoder *decoder, EValue *value, bool is_root) {
 
   case ETypeKindStr: break;
   case ETypeKindPtr: break;
+
+  case ETypeKindEnum: {
+    decode_str(decoder, &value->as.variant.name);
+  } break;
   }
 
   return true;

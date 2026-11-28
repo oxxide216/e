@@ -141,7 +141,8 @@ static bool can_cast(EType *src, EType *dest) {
          (src->kind == ETypeKindPtr && is_int(dest)) ||
          (src->kind == ETypeKindPtr && dest->kind == ETypeKindPtr) ||
          (src->kind == ETypeKindPtr && dest->kind == ETypeKindStr) ||
-         (src->kind == ETypeKindStr && dest->kind == ETypeKindPtr);
+         (src->kind == ETypeKindStr && dest->kind == ETypeKindPtr) ||
+         (src->kind == ETypeKindEnum && is_int(dest));
 }
 
 static void substitute_var_uses_with_its_src(EProc *proc, VarSubstitution *var_subst) {
@@ -1873,6 +1874,16 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
       dest->moved = false;
       Var *src = varss->items[index].items + instr->as.cast.src_index;
 
+      if (!can_cast(&src->type, &instr->as.cast.dest_type)) {
+        Str src_type_str = get_type_str(&src->type);
+        Str new_type_str = get_type_str(&instr->as.cast.dest_type);
+        CERRORF("Cannot perform "STR_FMT" -> "STR_FMT" cast\n",
+                STR_ARG(src_type_str), STR_ARG(new_type_str));
+        free_type_str(src_type_str, &src->type);
+        free_type_str(new_type_str, &instr->as.cast.dest_type);
+        goto fail;
+      }
+
       if (dest->type.kind == ETypeKindUnit) {
         dest->type = type_clone(&instr->as.cast.dest_type);
         if (!check_struct_existence(ir, &dest->type, NULL, NULL))
@@ -1883,14 +1894,6 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         CERRORF("Cannot assign value of type "STR_FMT" to a variable of type "STR_FMT"\n",
                 STR_ARG(new_type_str), STR_ARG(dest_type_str));
         free_type_str(dest_type_str, &dest->type);
-        free_type_str(new_type_str, &instr->as.cast.dest_type);
-        goto fail;
-      } else if (!can_cast(&src->type, &instr->as.cast.dest_type)) {
-        Str src_type_str = get_type_str(&src->type);
-        Str new_type_str = get_type_str(&instr->as.cast.dest_type);
-        CERRORF("Cannot perform a "STR_FMT" -> "STR_FMT" cast\n",
-                STR_ARG(src_type_str), STR_ARG(new_type_str));
-        free_type_str(src_type_str, &src->type);
         free_type_str(new_type_str, &instr->as.cast.dest_type);
         goto fail;
       }

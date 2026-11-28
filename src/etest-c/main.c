@@ -32,6 +32,8 @@ static Test tests[] = {
   { "move",                  true,  0,   "" },
   { "nested-structs",        false, 17,  "A drop!\nB drop!\n" },
   { "nobreak",               false, 0,  "This should happen\n" },
+  { "option-invalid",        true,  0,  "" },
+  { "option-valid",          false, 1,  "" },
   { "pointers",              false, 6,   "" },
   { "scope",                 true,  0,   "" },
   { "sized-arrays",          false, 14,  "" },

@@ -50,6 +50,10 @@ static void value_print(EValue *value) {
   case ETypeKindPtr: {
     printf("pointer");
   } break;
+
+  case ETypeKindEnum: {
+    str_print(value->as.variant.name);
+  } break;
   }
 }
 

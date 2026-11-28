@@ -21,6 +21,7 @@ typedef enum {
   ETypeKindTuple,
   ETypeKindStr,
   ETypeKindPtr,
+  ETypeKindEnum,
 } ETypeKind;
 
 typedef struct {
@@ -34,6 +35,7 @@ typedef Da(EType) ETypes;
 typedef Da(EType *) ETypeRefs;
 
 typedef struct EStruct EStruct;
+typedef struct EEnum EEnum;
 
 struct EType {
   ETypeKind    kind;
@@ -42,6 +44,7 @@ struct EType {
       Str      name;
       ETypes   generics;
       EStruct *_struct;
+      EEnum   *_enum;
     };
     EType     *ptr_target;
     struct {
@@ -74,6 +77,10 @@ typedef union {
   EValueFields struct_fields;
   EValues      array_elements;
   EValues      tuple_fields;
+  struct {
+    Str        name;
+    u32        index;
+  } variant;
 } EValueAs;
 
 struct EValue {
@@ -420,6 +427,16 @@ struct EStruct {
 
 typedef Da(EStruct) EStructs;
 
+typedef Da(Str) EVariants;
+
+struct EEnum {
+  Str       name;
+  EType     backing_type;
+  EVariants variants;
+};
+
+typedef Da(EEnum) EEnums;
+
 typedef struct {
   Str    name;
   EValue value;
@@ -451,6 +468,7 @@ typedef Da(EStaticVar) EStaticVars;
 typedef struct {
   EProcs      procs;
   EStructs    structs;
+  EEnums      enums;
   EConsts     consts;
   EData       data;
   EStaticVars static_vars;
@@ -496,6 +514,7 @@ EStruct     *get_struct(EIr *ir, Str name);
 EIr         *get_struct_ir(EIr *ir, Str name);
 EField      *get_field(EStruct *_struct, Str name);
 EStaticVar  *get_static_var(EIr *ir, Str name);
+EEnum       *get_enum(EIr *ir, Str name);
 
 bool  type_contains_generics(EType *type);
 EType type_replace_generics(EType *type, ENames *generic_names, ETypes *generics);

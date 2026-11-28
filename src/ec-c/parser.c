@@ -113,6 +113,13 @@
       return;                         \
   } while (0)
 
+#define parser_parse_enum(parser)   \
+  do {                              \
+    parser_parse_enum_impl(parser); \
+    if ((parser)->has_error)        \
+      return;                       \
+  } while (0)
+
 typedef struct {
   u32     scope_begin;
   Indices breaks;
@@ -1434,6 +1441,32 @@ static void parser_parse_primary_expr_impl(Parser *parser, Str dest_name,
           0,
           false,
         };
+      } else if ((!skip || parser_peek_token(parser, &token) != TokenStatusEOF) &&
+                 token.id == TT_TILDE) {
+        if (skip)
+          parser_next_token(parser, NULL);
+
+        parser_peek_token(parser, &token);
+        parser_expect_token(parser, MASK(TT_IDENT), "identifier");
+
+        ETypeLoc loc = { token.file_path, token.row, token.col };
+        emit_instr(
+          &parser->ir->procs,
+          token,
+          EInstrKindStore,
+          .store = {
+            dest_name,
+            dest_index,
+            {
+              {
+                .kind = ETypeKindEnum,
+                { { .name = name_token.lexeme } },
+                .loc = loc,
+              },
+              { .variant = { .name = token.lexeme } },
+            },
+          },
+        );
       } else {
         u32 src_index = get_var_index(parser->varss, name_token.lexeme);
         emit_instr(
@@ -2960,14 +2993,55 @@ static void parser_parse_struct_impl(Parser *parser) {
   parser_expect_token(parser, MASK(TT_COMMA) | MASK(TT_END), "`,` or `end`");
 }
 
+static void parser_parse_enum_impl(Parser *parser) {
+  Token token;
+  parser_peek_token(parser, &token);
+  parser_expect_token(parser, MASK(TT_IDENT), "identifier");
+
+  Token name_token = token;
+  ETypeLoc loc = { token.file_path, token.row, token.col };
+  EType backing_type = { ETypeKindU32, {}, loc, NULL, 0, false };
+
+  if (parser_peek_token(parser, &token) != TokenStatusEOF &&
+      token.id == TT_COLON) {
+    parser_next_token(parser, NULL);
+    parser_peek_token(parser, &token);
+    parser_parse_type(parser);
+    backing_type = parser->last_type;
+
+    if (backing_type.kind < ETypeKindS8 ||
+        backing_type.kind > ETypeKindU64) {
+      PERROR(STR_FMT":%u:%u: ", "backing enum type should be an integer\n",
+             STR_ARG(parser->file_path), token.row + 1,
+             token.col + 1);
+      parser->has_error = true;
+      return;
+    }
+  }
+
+  emit_enum(&parser->ir->enums, name_token.lexeme, backing_type);
+
+  while (parser_peek_token(parser, &token) != TokenStatusEOF &&
+         token.id != TT_END) {
+    parser_peek_token(parser, &token);
+    parser_expect_token(parser, MASK(TT_IDENT), "identifier");
+
+    emit_variant(&parser->ir->enums, token.lexeme);
+
+    if (parser_peek_token(parser, &token) == TokenStatusEOF || token.id != TT_END)
+      parser_expect_token(parser, MASK(TT_COMMA) | MASK(TT_END), "`,` or `end`");
+  }
+  parser_expect_token(parser, MASK(TT_COMMA) | MASK(TT_END), "`,` or `end`");
+}
+
 static void parser_parse_program(Parser *parser) {
   Token token;
   while (parser_peek_token(parser, &token) != TokenStatusEOF) {
     parser_expect_token(parser,
                         MASK(TT_PROC) | MASK(TT_CONST) |
                         MASK(TT_USE) | MASK(TT_STRUCT) |
-                        MASK(TT_STATIC),
-                        "`proc`, `const`, `use`, `struct` or `static`");
+                        MASK(TT_STATIC) | MASK(TT_ENUM),
+                        "`proc`, `const`, `use`, `struct`, `static` or `enum`");
 
     switch (token.id) {
     case TT_PROC: {
@@ -3031,6 +3105,10 @@ static void parser_parse_program(Parser *parser) {
 
       EStaticVar static_var = { token.lexeme, parser->last_type };
       DA_APPEND(parser->ir->static_vars, static_var);
+    } break;
+
+    case TT_ENUM: {
+      parser_parse_enum(parser);
     } break;
     }
   }

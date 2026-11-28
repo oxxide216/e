@@ -362,6 +362,38 @@ EStaticVar *get_static_var(EIr *ir, Str name) {
   return NULL;
 }
 
+EEnum *get_enum(EIr *ir, Str name) {
+  u32 index = str_find(name, STR_LIT("::"));
+  if (index != (u32) -1) {
+    Str prefix = { name.ptr, index };
+
+    name.ptr += index + 2;
+    name.len -= index + 2;
+
+    for (u32 i = 0; i < ir->module_deps.len; ++i) {
+      EModuleDep *dep = ir->module_deps.items + i;
+
+      if (str_eq(dep->path.items[dep->path.len - 1], prefix))
+        return get_enum(&dep->ir, name);
+    }
+
+    return NULL;
+  }
+
+  for (u32 i = 0; i < ir->enums.len; ++i)
+    if (str_eq(ir->enums.items[i].name, name))
+      return ir->enums.items + i;
+
+  for (u32 i = 0; i < ir->module_deps.len; ++i) {
+    EModuleDep *dep = ir->module_deps.items + i;
+
+    for (u32 j = 0; j < dep->imports.len; ++j)
+      if (str_eq(dep->imports.items[j], name))
+        return get_enum(&dep->ir, name);
+  }
+
+  return NULL;
+}
 
 bool type_contains_generics(EType *type) {
   if (type->kind == ETypeKindStruct) {
@@ -488,6 +520,8 @@ Str get_type_str(EType *type) {
         free_type_str(target_str, type->ptr_target);
       return result;
     }
+
+    case ETypeKindEnum: return type->name;
     }
   }
 
@@ -529,6 +563,16 @@ bool check_struct_existence(EIr *ir, EType *type,
     for (u32 i = 0; i < type->tuple_types.len; ++i)
       if (!check_struct_existence(ir, type->tuple_types.items + i, generic_names, generics))
         return false;
+  } else if (type->kind == ETypeKindEnum) {
+    type->_enum = get_enum(ir, type->name);
+    if (!type->_enum) {
+      PERROR(STR_FMT":%u:%u: ", "Enum "STR_FMT" was not defined\n",
+             STR_ARG(type->loc.file_path),
+             type->loc.row + 1,
+             type->loc.col + 1,
+             STR_ARG(type->name));
+      return false;
+    }
   }
 
   return true;
@@ -619,6 +663,28 @@ bool check_struct_existence_value(EIr *ir, EValue *value,
       if (!check_struct_existence_value(ir, value->as.tuple_fields.items + i,
                                         generic_names, generics))
         return false;
+  } else if (value->type.kind == ETypeKindEnum) {
+    u32 index = (u32) -1;
+
+    for (u32 i = 0; i < value->type._enum->variants.len; ++i) {
+      if (str_eq(value->type._enum->variants.items[i],
+                 value->as.variant.name)) {
+        index = i;
+        break;
+      }
+    }
+
+    if (index == (u32) -1) {
+      PERROR(STR_FMT":%u:%u: ", "Unexpected variant "STR_FMT" for enum "STR_FMT"\n",
+             STR_ARG(value->type.loc.file_path),
+             value->type.loc.row + 1,
+             value->type.loc.col + 1,
+             STR_ARG(value->as.variant.name),
+             STR_ARG(value->type.name));
+      return false;
+    }
+
+    value->as.variant.index = index;
   }
 
   return true;
@@ -655,7 +721,10 @@ bool populate_type_struct_ptrs(EIr *ir) {
     for (u32 i = 0; i < proc->instrs.len; ++i) {
       EInstr *instr = proc->instrs.items + i;
 
-      if (instr->kind == EInstrKindCast) {
+      if (instr->kind == EInstrKindStore) {
+        if (!check_struct_existence_value(ir, &instr->as.store.value, &proc->generics, NULL))
+          return false;
+      } else if (instr->kind == EInstrKindCast) {
         if (!check_struct_existence(ir, &instr->as.cast.dest_type, &proc->generics, NULL))
           return false;
       } else if (instr->kind == EInstrKindSizeOf) {
@@ -852,6 +921,15 @@ void ir_destroy(EIr *ir) {
   }
   if (ir->structs.items)
     free(ir->structs.items);
+
+  for (u32 i = 0; i < ir->enums.len; ++i) {
+    EEnum *_enum = ir->enums.items + i;
+
+    if (_enum->variants.items)
+      free(_enum->variants.items);
+  }
+  if (ir->enums.items)
+    free(ir->enums.items);
 
   for (u32 i = 0; i < ir->consts.len; ++i)
     type_free(&ir->consts.items[i].value.type);
