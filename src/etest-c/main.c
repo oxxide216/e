@@ -44,6 +44,7 @@ static Test tests[] = {
   { "structs",               false, 9,   "drop!\n" },
   { "temp-ref",              false, 4,   "" },
   { "tuples",                false, 138, "" },
+  { "union",                 false, 13,  "" },
   { "vec-invalid0",          true,  0,   "" },
   { "vec-invalid1",          true,  0,   "" },
   { "vec-valid",             false, 13,  "" },
@@ -138,7 +139,7 @@ static bool tester_step(Tester *tester) {
     i32 status;
     pid_t pid = waitpid(tester->compilations.items[i].pid, &status, WNOHANG);
     if (pid > 0) {
-      if (WEXITSTATUS(status) == 0) {
+      if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
         Test *test = tests + tester->compilations.items[i].test_index;
 
         if (test->expect_compilation_failure) {
