@@ -5,4 +5,6 @@
 - [x] Generics
 - [x] nobreak
 - [x] Arrays and structures in static variables
-- [ ] enums (algebraic data types)
+- [x] Enums/unions
+- [ ] Self-hosting
+- [ ] Algebraic data types
