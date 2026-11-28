@@ -22,6 +22,7 @@ typedef enum {
   ETypeKindStr,
   ETypeKindPtr,
   ETypeKindEnum,
+  ETypeKindUnion,
 } ETypeKind;
 
 typedef struct {
@@ -36,6 +37,7 @@ typedef Da(EType *) ETypeRefs;
 
 typedef struct EStruct EStruct;
 typedef struct EEnum EEnum;
+typedef struct EUnion EUnion;
 
 struct EType {
   ETypeKind    kind;
@@ -45,6 +47,7 @@ struct EType {
       ETypes   generics;
       EStruct *_struct;
       EEnum   *_enum;
+      EUnion  *_union;
     };
     EType     *ptr_target;
     struct {
@@ -81,6 +84,7 @@ typedef union {
     Str        name;
     u32        index;
   } variant;
+  EValueField  union_field;
 } EValueAs;
 
 struct EValue {
@@ -437,6 +441,13 @@ struct EEnum {
 
 typedef Da(EEnum) EEnums;
 
+struct EUnion {
+  Str     name;
+  EFields fields;
+};
+
+typedef Da(EUnion) EUnions;
+
 typedef struct {
   Str    name;
   EValue value;
@@ -469,6 +480,7 @@ typedef struct {
   EProcs      procs;
   EStructs    structs;
   EEnums      enums;
+  EUnions     unions;
   EConsts     consts;
   EData       data;
   EStaticVars static_vars;
@@ -512,9 +524,11 @@ EModulePath  get_proc_path(EIr *ir, Str name,
                            bool ignore_paths);
 EStruct     *get_struct(EIr *ir, Str name);
 EIr         *get_struct_ir(EIr *ir, Str name);
-EField      *get_field(EStruct *_struct, Str name);
+EField      *get_struct_field(EStruct *_struct, Str name);
 EStaticVar  *get_static_var(EIr *ir, Str name);
 EEnum       *get_enum(EIr *ir, Str name);
+EUnion      *get_union(EIr *ir, Str name);
+EField      *get_union_field(EUnion *_union, Str name);
 
 bool  type_contains_generics(EType *type);
 EType type_replace_generics(EType *type, ENames *generic_names, ETypes *generics);

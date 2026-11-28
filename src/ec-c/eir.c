@@ -346,7 +346,7 @@ EIr *get_struct_ir(EIr *ir, Str name) {
   return NULL;
 }
 
-EField *get_field(EStruct *_struct, Str name) {
+EField *get_struct_field(EStruct *_struct, Str name) {
   for (u32 i = 0; i < _struct->fields.len; ++i)
     if (str_eq(_struct->fields.items[i].name, name))
       return _struct->fields.items + i;
@@ -391,6 +391,47 @@ EEnum *get_enum(EIr *ir, Str name) {
       if (str_eq(dep->imports.items[j], name))
         return get_enum(&dep->ir, name);
   }
+
+  return NULL;
+}
+
+EUnion *get_union(EIr *ir, Str name) {
+  u32 index = str_find(name, STR_LIT("::"));
+  if (index != (u32) -1) {
+    Str prefix = { name.ptr, index };
+
+    name.ptr += index + 2;
+    name.len -= index + 2;
+
+    for (u32 i = 0; i < ir->module_deps.len; ++i) {
+      EModuleDep *dep = ir->module_deps.items + i;
+
+      if (str_eq(dep->path.items[dep->path.len - 1], prefix))
+        return get_union(&dep->ir, name);
+    }
+
+    return NULL;
+  }
+
+  for (u32 i = 0; i < ir->unions.len; ++i)
+    if (str_eq(ir->unions.items[i].name, name))
+      return ir->unions.items + i;
+
+  for (u32 i = 0; i < ir->module_deps.len; ++i) {
+    EModuleDep *dep = ir->module_deps.items + i;
+
+    for (u32 j = 0; j < dep->imports.len; ++j)
+      if (str_eq(dep->imports.items[j], name))
+        return get_union(&dep->ir, name);
+  }
+
+  return NULL;
+}
+
+EField *get_union_field(EUnion *_union, Str name) {
+  for (u32 i = 0; i < _union->fields.len; ++i)
+    if (str_eq(_union->fields.items[i].name, name))
+      return _union->fields.items + i;
 
   return NULL;
 }
@@ -446,7 +487,8 @@ EType type_replace_generics(EType *type, ENames *generic_names, ETypes *generics
 }
 
 Str get_type_str(EType *type) {
-  if (type->kind == ETypeKindStruct) {
+  if (type->kind == ETypeKindStruct ||
+      type->kind == ETypeKindUnion) {
     StringBuilder sb = {0};
 
     sb_push_str(&sb, type->name);
@@ -522,6 +564,8 @@ Str get_type_str(EType *type) {
     }
 
     case ETypeKindEnum: return type->name;
+
+    case ETypeKindUnion: return STR_LIT("union"); // unreachable
     }
   }
 
@@ -567,6 +611,22 @@ bool check_struct_existence(EIr *ir, EType *type,
     type->_enum = get_enum(ir, type->name);
     if (!type->_enum) {
       PERROR(STR_FMT":%u:%u: ", "Enum "STR_FMT" was not defined\n",
+             STR_ARG(type->loc.file_path),
+             type->loc.row + 1,
+             type->loc.col + 1,
+             STR_ARG(type->name));
+      return false;
+    }
+  } else if (type->kind == ETypeKindUnion) {
+    if (generic_names)
+      for (u32 i = 0; i < generic_names->len; ++i)
+        if (str_eq(generic_names->items[i], type->name))
+          return !generics || check_struct_existence(ir, generics->items + i,
+                                                     generic_names, generics);
+
+    type->_union = get_union(ir, type->name);
+    if (!type->_union) {
+      PERROR(STR_FMT":%u:%u: ", "Union "STR_FMT" was not defined\n",
              STR_ARG(type->loc.file_path),
              type->loc.row + 1,
              type->loc.col + 1,
@@ -685,6 +745,51 @@ bool check_struct_existence_value(EIr *ir, EValue *value,
     }
 
     value->as.variant.index = index;
+  } else if (value->type.kind == ETypeKindUnion) {
+    EField *field = NULL;
+
+    for (u32 i = 0; i < value->type._union->fields.len; ++i) {
+      if (str_eq(value->type._union->fields.items[i].name,
+                 value->as.union_field.name)) {
+        field = value->type._union->fields.items + i;
+        break;
+      }
+    }
+
+    if (!field) {
+      PERROR(STR_FMT":%u:%u: ", "Unexpected field "STR_FMT" in union "STR_FMT"\n",
+             STR_ARG(value->type.loc.file_path),
+             value->type.loc.row + 1,
+             value->type.loc.col + 1,
+             STR_ARG(value->as.union_field.name),
+             STR_ARG(value->type.name));
+      return false;
+    } else if (!type_eq(&value->as.union_field.value->type,
+                        &field->type)) {
+      if (value->as.union_field.value->type.kind > ETypeKindS8 &&
+          value->as.union_field.value->type.kind <= ETypeKindU64 &&
+          field->type.kind > ETypeKindS8 && field->type.kind <= ETypeKindU64) {
+        value->as.union_field.value->type = field->type;
+      } else {
+        Str field_type_str = get_type_str(&field->type);
+        Str value_field_type_str = get_type_str(&value->as.union_field.value->type);
+        PERROR(STR_FMT":%u:%u: ", "Unexpected type of field "STR_FMT" in structure "STR_FMT": expected "STR_FMT", got "STR_FMT"\n",
+               STR_ARG(value->as.union_field.value->type.loc.file_path),
+               value->as.union_field.value->type.loc.row + 1,
+               value->as.union_field.value->type.loc.col + 1,
+               STR_ARG(value->as.union_field.name),
+               STR_ARG(value->type.name),
+               STR_ARG(field_type_str),
+               STR_ARG(value_field_type_str));
+        free_type_str(field_type_str, &field->type);
+        free_type_str(value_field_type_str, &value->as.union_field.value->type);
+        return false;
+      }
+
+      if (!check_struct_existence_value(ir, value->as.union_field.value,
+                                        generic_names, generics))
+        return false;
+    }
   }
 
   return true;
@@ -697,6 +802,16 @@ bool populate_type_struct_ptrs(EIr *ir) {
     for (u32 j = 0; j < _struct->fields.len; ++j) {
       if (!check_struct_existence(ir, &_struct->fields.items[j].type,
                                   &_struct->generics, NULL))
+        return false;
+    }
+  }
+
+  for (u32 i = 0; i < ir->unions.len; ++i) {
+    EUnion *_union = ir->unions.items + i;
+
+    for (u32 j = 0; j < _union->fields.len; ++j) {
+      if (!check_struct_existence(ir, &_union->fields.items[j].type,
+                                  NULL, NULL))
         return false;
     }
   }

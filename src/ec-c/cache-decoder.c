@@ -186,6 +186,11 @@ static bool decode_value_impl(Decoder *decoder, EValue *value, bool is_root) {
   case ETypeKindEnum: {
     decode_str(decoder, &value->as.variant.name);
   } break;
+
+  case ETypeKindUnion: {
+    decode_str(decoder, &value->as.union_field.name);
+    decode_value(decoder, value->as.union_field.value, false);
+  } break;
   }
 
   return true;

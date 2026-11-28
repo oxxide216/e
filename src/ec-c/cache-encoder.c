@@ -80,6 +80,11 @@ static void encode_value(FILE *stream, EValue *value, bool is_root) {
   case ETypeKindEnum: {
     encode_str(stream, value->as.variant.name);
   } break;
+
+  case ETypeKindUnion: {
+    encode_str(stream, value->as.union_field.name);
+    encode_value(stream, value->as.union_field.value, false);
+  } break;
   }
 }
 

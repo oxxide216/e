@@ -26,6 +26,7 @@ break=break
 continue=continue
 nobreak=nobreak
 enum=enum
+union=union
 
 oparen=\(
 cparen=\)

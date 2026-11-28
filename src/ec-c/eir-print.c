@@ -54,6 +54,10 @@ static void value_print(EValue *value) {
   case ETypeKindEnum: {
     str_print(value->as.variant.name);
   } break;
+
+  case ETypeKindUnion: {
+    printf("union");
+  } break;
   }
 }
 

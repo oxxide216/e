@@ -42,6 +42,16 @@ static u32 get_type_size(EType *type) {
   case ETypeKindPtr: return 8;
 
   case ETypeKindEnum: return get_type_size(&type->_enum->backing_type);
+
+  case ETypeKindUnion: {
+    u32 max_size = 0;
+    for (u32 i = 0; i < type->_union->fields.len; ++i) {
+      u32 size = get_type_size(&type->_union->fields.items[i].type);
+      if (max_size < size)
+        max_size = size;
+    }
+    return max_size == 0 ? 1 : max_size;
+  }
   }
 
   return 0;
@@ -70,6 +80,7 @@ static ValueKind e_type_kind_to_evm_value_kind(ETypeKind kind) {
   case ETypeKindStr:    return ValueKindUnsigned;
   case ETypeKindPtr:    return ValueKindUnsigned;
   case ETypeKindEnum:   return ValueKindUnsigned;
+  case ETypeKindUnion:  return ValueKindUnsigned;
   }
 
   return 0;
@@ -93,6 +104,7 @@ static Value e_value_to_evm_value(EValue *value) {
   case ETypeKindStr:    return (Value) { ValueKindUnsigned, { ._unsigned = 0 } };
   case ETypeKindPtr:    return (Value) { ValueKindUnsigned, { ._unsigned = 0 } };
   case ETypeKindEnum:   return (Value) { ValueKindUnsigned, { ._unsigned = value->as.variant.index } };
+  case ETypeKindUnion:  return (Value) { ValueKindUnsigned, { ._unsigned = 0 } };
   }
 
   return (Value) {0};
@@ -460,15 +472,20 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
         if (dest_type->kind == ETypeKindPtr)
           dest_type = dest_type->ptr_target;
 
-        StructSizeCalc ssc = ssc_make(arch);
-        EStruct *_struct = dest_type->_struct;
-        u32 index = 0;
+        if (dest_type->kind == ETypeKindStruct) {
+          StructSizeCalc ssc = ssc_make(arch);
+          EStruct *_struct = dest_type->_struct;
+          u32 index = 0;
 
-        while (!str_eq(_struct->fields.items[index].name, instr->as.copy_to_field.dest_field_name))
-          ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index++].type));
+          while (!str_eq(_struct->fields.items[index].name, instr->as.copy_to_field.dest_field_name))
+            ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index++].type));
 
-        i32 offset = ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index].type));
-        fwrite(&offset, sizeof(offset), 1, stream);
+          i32 offset = ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index].type));
+          fwrite(&offset, sizeof(offset), 1, stream);
+        } else if (dest_type->kind == ETypeKindUnion) {
+          i32 offset = 0;
+          fwrite(&offset, sizeof(offset), 1, stream);
+        }
 
         fwrite(&instr->as.copy_to_field.src_index, sizeof(instr->as.copy_to_field.src_index), 1, stream);
 
@@ -487,17 +504,32 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
         if (src_type->kind == ETypeKindPtr)
           src_type = src_type->ptr_target;
 
-        StructSizeCalc ssc = ssc_make(arch);
-        EStruct *_struct = src_type->_struct;
-        u32 index = 0;
+        EField *field = NULL;
+        if (src_type->kind == ETypeKindStruct) {
+          StructSizeCalc ssc = ssc_make(arch);
+          EStruct *_struct = src_type->_struct;
+          u32 index = 0;
 
-        while (!str_eq(_struct->fields.items[index].name, instr->as.copy_from_field.src_field_name))
-          ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index++].type));
+          while (!str_eq(_struct->fields.items[index].name, instr->as.copy_from_field.src_field_name))
+            ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index++].type));
 
-        i32 offset = ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index].type));
-        fwrite(&offset, sizeof(offset), 1, stream);
+          i32 offset = ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index].type));
+          fwrite(&offset, sizeof(offset), 1, stream);
 
-        EField *field = _struct->fields.items + index;
+          field = _struct->fields.items + index;
+        } else if (src_type->kind == ETypeKindUnion) {
+          EUnion *_union = src_type->_union;
+          u32 index = 0;
+
+          while (!str_eq(_union->fields.items[index].name, instr->as.copy_from_field.src_field_name))
+            ++index;
+
+          i32 offset = 0;
+          fwrite(&offset, sizeof(offset), 1, stream);
+
+          field = _union->fields.items + index;
+        }
+
         ValueKind src_target_kind = e_type_kind_to_evm_value_kind(field->type.kind);
         fwrite(&src_target_kind, 1, 1, stream);
 
@@ -984,6 +1016,8 @@ static void _value_to_bytes(Bytes *bytes, EValue *value) {
     DA_APPEND(*bytes, ((u8 *) &u)[2]);
     DA_APPEND(*bytes, ((u8 *) &u)[3]);
   } break;
+
+  case ETypeKindUnion: break;
   }
 }
 

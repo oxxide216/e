@@ -106,11 +106,11 @@
       return;                       \
   } while (0)
 
-#define parser_parse_struct(parser)   \
-  do {                                \
-    parser_parse_struct_impl(parser); \
-    if ((parser)->has_error)          \
-      return;                         \
+#define parser_parse_struct_or_union(parser, is_union)   \
+  do {                                                   \
+    parser_parse_struct_or_union_impl(parser, is_union); \
+    if ((parser)->has_error)                             \
+      return;                                            \
   } while (0)
 
 #define parser_parse_enum(parser)   \
@@ -118,6 +118,13 @@
     parser_parse_enum_impl(parser); \
     if ((parser)->has_error)        \
       return;                       \
+  } while (0)
+
+#define parser_parse_union(parser)   \
+  do {                               \
+    parser_parse_union_impl(parser); \
+    if ((parser)->has_error)         \
+      return;                        \
   } while (0)
 
 typedef struct {
@@ -1449,24 +1456,74 @@ static void parser_parse_primary_expr_impl(Parser *parser, Str dest_name,
         parser_peek_token(parser, &token);
         parser_expect_token(parser, MASK(TT_IDENT), "identifier");
 
-        ETypeLoc loc = { token.file_path, token.row, token.col };
-        emit_instr(
-          &parser->ir->procs,
-          token,
-          EInstrKindStore,
-          .store = {
-            dest_name,
-            dest_index,
-            {
-              {
-                .kind = ETypeKindEnum,
-                { { .name = name_token.lexeme } },
-                .loc = loc,
-              },
-              { .variant = { .name = token.lexeme } },
+        Token temp_token;
+        if (parser_peek_token(parser, &temp_token) != TokenStatusEOF &&
+            temp_token.id == TT_SET) {
+          parser_next_token(parser, NULL);
+
+          u32 temp0_index = alloc_var(parser, (Str) {0}, temp_token);
+          parser_parse_expr(parser, (Str) {0}, temp0_index);
+
+          u32 temp1_index = alloc_var(parser, (Str) {0}, temp_token);
+          emit_instr(
+            &parser->ir->procs,
+            token,
+            EInstrKindCopyToField,
+            .copy_to_field = {
+              {},
+              temp1_index,
+              token.lexeme,
+              {},
+              temp0_index,
             },
-          },
-        );
+          );
+
+          emit_instr(
+            &parser->ir->procs,
+            token,
+            EInstrKindCopy,
+            .copy = {
+              dest_name,
+              dest_index,
+              {},
+              temp1_index,
+            },
+          );
+
+          parser->varss->items[parser->varss->len - 1].items[temp1_index].type = (EType) {
+            ETypeKindUnion,
+            {
+              .name = name_token.lexeme,
+            },
+            {
+              token.file_path,
+              token.row,
+              token.col,
+            },
+            NULL,
+            0,
+            false,
+          };
+        } else {
+          ETypeLoc loc = { token.file_path, token.row, token.col };
+          emit_instr(
+            &parser->ir->procs,
+            token,
+            EInstrKindStore,
+            .store = {
+              dest_name,
+              dest_index,
+              {
+                {
+                  .kind = ETypeKindEnum,
+                  { { .name = name_token.lexeme } },
+                  .loc = loc,
+                },
+                { .variant = { .name = token.lexeme } },
+              },
+            },
+          );
+        }
       } else {
         u32 src_index = get_var_index(parser->varss, name_token.lexeme);
         emit_instr(
@@ -2948,7 +3005,7 @@ static void parser_parse_proc_impl(Parser *parser) {
   parser_expect_token(parser, MASK(TT_END), "`end`");
 }
 
-static void parser_parse_struct_impl(Parser *parser) {
+static void parser_parse_struct_or_union_impl(Parser *parser, bool is_union) {
   Token token;
   parser_peek_token(parser, &token);
   parser_expect_token(parser, MASK(TT_IDENT), "identifier");
@@ -2956,7 +3013,8 @@ static void parser_parse_struct_impl(Parser *parser) {
   Token name_token = token;
   ENames generics = {0};
 
-  if (parser_peek_token(parser, &token) != TokenStatusEOF &&
+  if (!is_union &&
+      parser_peek_token(parser, &token) != TokenStatusEOF &&
       token.id == TT_BACKSLASH) {
     parser_next_token(parser, NULL);
     while (parser_peek_token(parser, &token) != TokenStatusEOF &&
@@ -2976,7 +3034,10 @@ static void parser_parse_struct_impl(Parser *parser) {
     parser_expect_token(parser, MASK(TT_SLASH), "`/`");
   }
 
-  emit_struct(&parser->ir->structs, name_token.lexeme, generics);
+  if (is_union)
+    emit_union(&parser->ir->unions, name_token.lexeme);
+  else
+    emit_struct(&parser->ir->structs, name_token.lexeme, generics);
 
   while (parser_peek_token(parser, &token) != TokenStatusEOF &&
          token.id != TT_END) {
@@ -2985,7 +3046,10 @@ static void parser_parse_struct_impl(Parser *parser) {
     parser_expect_token(parser, MASK(TT_COLON), "`:`");
     parser_parse_type(parser);
 
-    emit_field(&parser->ir->structs, token.lexeme, parser->last_type);
+    if (is_union)
+      emit_union_field(&parser->ir->unions, token.lexeme, parser->last_type);
+    else
+      emit_struct_field(&parser->ir->structs, token.lexeme, parser->last_type);
 
     if (parser_peek_token(parser, &token) == TokenStatusEOF || token.id != TT_END)
       parser_expect_token(parser, MASK(TT_COMMA) | MASK(TT_END), "`,` or `end`");
@@ -3040,8 +3104,9 @@ static void parser_parse_program(Parser *parser) {
     parser_expect_token(parser,
                         MASK(TT_PROC) | MASK(TT_CONST) |
                         MASK(TT_USE) | MASK(TT_STRUCT) |
-                        MASK(TT_STATIC) | MASK(TT_ENUM),
-                        "`proc`, `const`, `use`, `struct`, `static` or `enum`");
+                        MASK(TT_STATIC) | MASK(TT_ENUM) |
+                        MASK(TT_UNION),
+                        "`proc`, `const`, `use`, `struct`, `static`, `enum` or `union`");
 
     switch (token.id) {
     case TT_PROC: {
@@ -3093,8 +3158,9 @@ static void parser_parse_program(Parser *parser) {
       emit_module_dep(&parser->ir->module_deps, module_path, imports);
     } break;
 
-    case TT_STRUCT: {
-      parser_parse_struct(parser);
+    case TT_STRUCT:
+    case TT_UNION: {
+      parser_parse_struct_or_union(parser, token.id == TT_UNION);
     } break;
 
     case TT_STATIC: {

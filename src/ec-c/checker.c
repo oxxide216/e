@@ -127,7 +127,9 @@ static bool can_do_bin_op(EBinOpKind kind, EType *a, EType *b) {
       return true;
   } else {
     if ((is_int(a) && is_int(b) && a->kind == b->kind) ||
-        (a->kind == ETypeKindPtr && type_eq(a, b)))
+        (a->kind == ETypeKindPtr && type_eq(a, b)) ||
+        (kind >= EBinOpKindEq && kind <= EBinOpKindGe &&
+         a->kind == ETypeKindEnum && a->kind == b->kind))
       return true;
   }
   return false;
@@ -1277,7 +1279,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
       Var *dest = varss->items[index].items + instr->as.alloc.index;
 
       if (dest->type.kind == ETypeKindStruct) {
-        EStruct *_struct = get_struct(ir, dest->type.name);
+        EStruct *_struct = dest->type._struct;
         if (!_struct) {
           CERRORF("Structure "STR_FMT" was not defined\n",
                   STR_ARG(dest->type.name));
@@ -1942,9 +1944,11 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
       if (dest_type->kind == ETypeKindPtr)
         dest_type = dest_type->ptr_target;
 
-      if (dest_type->kind != ETypeKindStruct && dest_type->kind != ETypeKindStr) {
+      if (dest_type->kind != ETypeKindStruct &&
+          dest_type->kind != ETypeKindStr &&
+          dest_type->kind != ETypeKindUnion) {
         Str dest_type_str = get_type_str(&dest->type);
-        CERRORF("Attempt to access field of something that is not a structure nor an str nor a pointer to any of these, but "STR_FMT"\n",
+        CERRORF("Attempt to access field of something that is not a structure nor an str nor nor a union a pointer to any of these, but "STR_FMT"\n",
                 STR_ARG(dest_type_str));
         free_type_str(dest_type_str, &dest->type);
         goto fail;
@@ -1958,7 +1962,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
           goto fail;
         }
 
-        EField *field = get_field(_struct, instr->as.copy_to_field.dest_field_name);
+        EField *field = get_struct_field(_struct, instr->as.copy_to_field.dest_field_name);
         if (!field) {
           CERRORF("Field "STR_FMT" does not exist in structure "STR_FMT"\n",
                   STR_ARG(instr->as.copy_to_field.dest_field_name),
@@ -1995,7 +1999,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
 
         if (cloned)
           type_free(&field_type);
-      } else {
+      } else if (dest_type->kind == ETypeKindStr) {
         bool is_ptr = str_eq(instr->as.copy_to_field.dest_field_name, STR_LIT("ptr"));
         if (!is_ptr && !str_eq(instr->as.copy_to_field.dest_field_name, STR_LIT("len"))) {
           CERRORF("Field "STR_FMT" does not exist in str\n",
@@ -2005,6 +2009,31 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
 
         CERROR("Fields of str type are read-only\n");
         goto fail;
+      } else if (dest_type->kind == ETypeKindUnion) {
+        EUnion *_union = dest_type->_union;
+        if (!_union) {
+          CERRORF("Union "STR_FMT" was not defined\n",
+                  STR_ARG(dest->type.name));
+          goto fail;
+        }
+
+        EField *field = get_union_field(_union, instr->as.copy_to_field.dest_field_name);
+        if (!field) {
+          CERRORF("Field "STR_FMT" does not exist in union "STR_FMT"\n",
+                  STR_ARG(instr->as.copy_to_field.dest_field_name),
+                  STR_ARG(dest_type->name));
+          goto fail;
+        }
+
+        if (!type_eq(&src->type, &field->type)) {
+          Str field_type_str = get_type_str(&field->type);
+          Str src_type_str = get_type_str(&src->type);
+          CERRORF("Cannot assign value of type "STR_FMT" to a field of type "STR_FMT"\n",
+                  STR_ARG(src_type_str), STR_ARG(field_type_str));
+          free_type_str(field_type_str, &field->type);
+          free_type_str(src_type_str, &src->type);
+          goto fail;
+        }
       }
     } break;
 
@@ -2020,9 +2049,11 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
       if (src_type->kind == ETypeKindPtr)
         src_type = src_type->ptr_target;
 
-      if (src_type->kind != ETypeKindStruct && src_type->kind != ETypeKindStr) {
+      if (src_type->kind != ETypeKindStruct &&
+          src_type->kind != ETypeKindStr &&
+          src_type->kind != ETypeKindUnion) {
         Str src_type_str = get_type_str(&src->type);
-        CERRORF("Attempt to access field of something that is not a structure nor an str, but "STR_FMT"\n",
+        CERRORF("Attempt to access field of something that is not a structure nor an str nor a union nor a pointer to any of these, but "STR_FMT"\n",
                 STR_ARG(src_type_str));
         free_type_str(src_type_str, src_type);
         goto fail;
@@ -2038,7 +2069,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
           goto fail;
         }
 
-        EField *field = get_field(_struct, instr->as.copy_from_field.src_field_name);
+        EField *field = get_struct_field(_struct, instr->as.copy_from_field.src_field_name);
         if (!field) {
           CERRORF("Field "STR_FMT" does not exist in structure "STR_FMT"\n",
                   STR_ARG(instr->as.copy_from_field.src_field_name),
@@ -2099,7 +2130,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
 
         if (cloned)
           type_free(&field_type);
-      } else {
+      } else if (src_type->kind == ETypeKindStr) {
         bool is_ptr = str_eq(instr->as.copy_from_field.src_field_name, STR_LIT("ptr"));
         if (!is_ptr && !str_eq(instr->as.copy_from_field.src_field_name, STR_LIT("len"))) {
           CERRORF("Field "STR_FMT" does not exist in str\n",
@@ -2354,6 +2385,52 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
 
             *instr = replacement;
           }
+        }
+      } else if (src_type->kind == ETypeKindUnion) {
+        EUnion *_union = src_type->_union;
+        if (!_union) {
+          CERRORF("Union "STR_FMT" was not defined\n",
+                  STR_ARG(src_type->name));
+          goto fail;
+        }
+
+        EField *field = get_union_field(_union, instr->as.copy_from_field.src_field_name);
+        if (!field) {
+          CERRORF("Field "STR_FMT" does not exist in union "STR_FMT"\n",
+                  STR_ARG(instr->as.copy_from_field.src_field_name),
+                  STR_ARG(src_type->name));
+          goto fail;
+        }
+
+        if (field->type.kind == ETypeKindPtr &&
+            instr->as.copy_from_field.take_ref &&
+            !instr->as.copy_from_field.is_ref_explicit)
+          instr->as.copy_from_field.take_ref = false;
+
+        EType ptr_type = {0};
+        ptr_type.kind = ETypeKindPtr;
+        ptr_type.ptr_target = &field->type;
+
+        if (dest->type.kind == ETypeKindUnit) {
+          dest->type = type_clone(&field->type);
+        } else if (!instr->as.copy_from_field.take_ref &&
+                   !type_eq(&field->type, &dest->type)) {
+          Str dest_type_str = get_type_str(&dest->type);
+          Str field_type_str = get_type_str(&field->type);
+          CERRORF("Cannot assign value of field of type "STR_FMT" to a variable of type "STR_FMT"\n",
+                  STR_ARG(field_type_str), STR_ARG(dest_type_str));
+          free_type_str(dest_type_str, &dest->type);
+          free_type_str(field_type_str, &field->type);
+          goto fail;
+        } else if (instr->as.copy_from_field.take_ref &&
+                   !type_eq(&ptr_type, &dest->type)) {
+          Str dest_type_str = get_type_str(&dest->type);
+          Str ptr_type_str = get_type_str(&ptr_type);
+          CERRORF("Cannot assign value of type "STR_FMT" to a variable of type "STR_FMT"\n",
+                  STR_ARG(ptr_type_str), STR_ARG(dest_type_str));
+          free_type_str(dest_type_str, &dest->type);
+          free_type_str(ptr_type_str, &ptr_type);
+          goto fail;
         }
       }
 

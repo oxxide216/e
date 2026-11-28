@@ -47,7 +47,13 @@
     DA_APPEND(*(enums), _enum);               \
   } while (0)
 
-#define emit_field(structs, name, type)                            \
+#define emit_union(unions, name)  \
+  do {                            \
+    EUnion _union = { name, {} }; \
+    DA_APPEND(*(unions), _union); \
+  } while (0)
+
+#define emit_struct_field(structs, name, type)                     \
   do {                                                             \
     EField field = { name, type };                                 \
     DA_APPEND((structs)->items[(structs)->len - 1].fields, field); \
@@ -56,6 +62,12 @@
 #define emit_variant(enums, name)                               \
   do {                                                          \
     DA_APPEND((enums)->items[(enums)->len - 1].variants, name); \
+  } while (0)
+
+#define emit_union_field(unions, name, type)                     \
+  do {                                                           \
+    EField field = { name, type };                               \
+    DA_APPEND((unions)->items[(unions)->len - 1].fields, field); \
   } while (0)
 
 #define emit_const(consts, name, value) \
