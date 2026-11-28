@@ -865,7 +865,6 @@ static void push_const(EConst *_const, Vars *vars, EInstrs *instrs,
       false,
       false,
     };
-    memset(var0.type.ptr_target, 0, sizeof(EType));
     *var0.type.ptr_target = type_clone(&_const->value.type);
     DA_APPEND(*vars, var0);
 
@@ -1106,7 +1105,6 @@ static void patch_statics(EIr *ir, EInstrs *instrs, Vars *vars) {
             },
             false, {}, 0, false, false,
           };
-          memset(var.type.ptr_target, 0, sizeof(EType));
           *var.type.ptr_target = type_clone(&static_var->type);
           DA_APPEND(*vars, var);
         }
@@ -1166,7 +1164,6 @@ static void patch_statics(EIr *ir, EInstrs *instrs, Vars *vars) {
             },
             false, {}, 0, false, false,
           };
-          memset(var.type.ptr_target, 0, sizeof(EType));
           *var.type.ptr_target = type_clone(&static_var->type);
           DA_APPEND(*vars, var);
         }
@@ -1781,7 +1778,6 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         0,
         false,
       };
-      memset(ptr_type.ptr_target, 0, sizeof(EType));
       *ptr_type.ptr_target = type_clone(&src->type);
 
       if (dest->type.kind == ETypeKindUnit) {
@@ -2196,7 +2192,6 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
             0,
             false,
           };
-          memset(type.ptr_target, 0, sizeof(EType));
           *type.ptr_target = (EType) { ETypeKindU8, {}, {}, NULL, 0, false };
         } else {
           type = (EType) { ETypeKindU32, {}, {}, NULL, 0, false };
