@@ -129,7 +129,8 @@ static bool can_do_bin_op(EBinOpKind kind, EType *a, EType *b) {
     if ((is_int(a) && is_int(b) && a->kind == b->kind) ||
         (a->kind == ETypeKindPtr && type_eq(a, b)) ||
         (kind >= EBinOpKindEq && kind <= EBinOpKindGe &&
-         a->kind == ETypeKindEnum && a->kind == b->kind))
+         a->kind == ETypeKindEnum && a->kind == b->kind &&
+         a->_union == b->_union))
       return true;
   }
   return false;
@@ -1948,7 +1949,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
           dest_type->kind != ETypeKindStr &&
           dest_type->kind != ETypeKindUnion) {
         Str dest_type_str = get_type_str(&dest->type);
-        CERRORF("Attempt to access field of something that is not a structure nor an str nor nor a union a pointer to any of these, but "STR_FMT"\n",
+        CERRORF("Attempt to access field of something that is not a structure nor an str nor a union nor a pointer to any of these, but "STR_FMT"\n",
                 STR_ARG(dest_type_str));
         free_type_str(dest_type_str, &dest->type);
         goto fail;

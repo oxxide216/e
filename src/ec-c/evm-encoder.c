@@ -50,7 +50,10 @@ static u32 get_type_size(EType *type) {
       if (max_size < size)
         max_size = size;
     }
-    return max_size == 0 ? 1 : max_size;
+    StructSizeCalc ssc = ssc_make(arch);
+    ssc_append_field(&ssc, max_size);
+    u32 size = ssc_get_result(&ssc) ;
+    return size == 0 ? 1 : size;
   }
   }
 
@@ -1010,11 +1013,39 @@ static void _value_to_bytes(Bytes *bytes, EValue *value) {
   case ETypeKindPtr: break;
 
   case ETypeKindEnum: {
-    u32 u = value->as.variant.index;
-    DA_APPEND(*bytes, ((u8 *) &u)[0]);
-    DA_APPEND(*bytes, ((u8 *) &u)[1]);
-    DA_APPEND(*bytes, ((u8 *) &u)[2]);
-    DA_APPEND(*bytes, ((u8 *) &u)[3]);
+    u32 size = get_type_size(&value->type);
+    switch (size) {
+    case 1: {
+      u8 u = value->as.variant.index;
+      DA_APPEND(*bytes, u);
+    } break;
+
+    case 2: {
+      u32 u = value->as.variant.index;
+      DA_APPEND(*bytes, ((u8 *) &u)[0]);
+      DA_APPEND(*bytes, ((u8 *) &u)[1]);
+    } break;
+
+    case 4: {
+      u32 u = value->as.variant.index;
+      DA_APPEND(*bytes, ((u8 *) &u)[0]);
+      DA_APPEND(*bytes, ((u8 *) &u)[1]);
+      DA_APPEND(*bytes, ((u8 *) &u)[2]);
+      DA_APPEND(*bytes, ((u8 *) &u)[3]);
+    } break;
+
+    case 8: {
+      u32 u = value->as.variant.index;
+      DA_APPEND(*bytes, ((u8 *) &u)[0]);
+      DA_APPEND(*bytes, ((u8 *) &u)[1]);
+      DA_APPEND(*bytes, ((u8 *) &u)[2]);
+      DA_APPEND(*bytes, ((u8 *) &u)[3]);
+      DA_APPEND(*bytes, ((u8 *) &u)[4]);
+      DA_APPEND(*bytes, ((u8 *) &u)[5]);
+      DA_APPEND(*bytes, ((u8 *) &u)[6]);
+      DA_APPEND(*bytes, ((u8 *) &u)[7]);
+    } break;
+    }
   } break;
 
   case ETypeKindUnion: break;
