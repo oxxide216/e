@@ -9,9 +9,7 @@
 #include "utils.h"
 #define SHL_STR_IMPLEMENTATION
 #include "shl/shl-str.h"
-#ifndef NDEBUG
 #include "eir-print.h"
-#endif
 #include "evm/ir.h"
 
 #define EVM_PREFIX  "./evm -o "
@@ -30,6 +28,7 @@ typedef struct {
   bool  link_only;
   bool  run;
   bool  print_help;
+  bool  debug;
   Strs  include_paths;
 } Config;
 
@@ -43,6 +42,7 @@ static void print_usage(FILE *stream, char *program_name) {
   fprintf(stream, "       -C <cache path>           Specify cache path (enables incremental compilation)\n");
   fprintf(stream, "       -I <search paths>         Specify included module search path\n");
   fprintf(stream, "       -r                        Immediately run compiled file\n");
+  fprintf(stream, "       --debug                   Enable debug output (for compiler developers)\n");
 }
 
 static char *make_ir_path(char *input_path, bool add_prefix) {
@@ -145,6 +145,8 @@ static Config config_create(i32 argc, char **argv) {
       DA_APPEND(config.include_paths, include_path);
     } else if (strcmp(argv[i], "-r") == 0) {
       config.run = true;
+    } else if (strcmp(argv[i], "--debug") == 0) {
+      config.debug = true;
     } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
       config.print_help = true;
     } else if (argv[i][0] == '-') {
@@ -308,10 +310,9 @@ i32 main(i32 argc, char **argv) {
           goto end;
         }
 
-#ifndef NDEBUG
-        for (u32 i = 0; i < ir.procs.len; ++i)
-          proc_print(ir.procs.items + i);
-#endif
+        if (config.debug)
+          for (u32 i = 0; i < ir.procs.len; ++i)
+            proc_print(ir.procs.items + i);
 
         Str ir_path = prefix_module_path_with_other_path_zero_term(cache_path_str, str_new(config.ir_path), STR_LIT(""), &arena, false);
         Str asm_path = prefix_module_path_with_other_path_zero_term(cache_path_str, str_new(config.asm_path), STR_LIT(""), &arena, false);
@@ -345,10 +346,9 @@ i32 main(i32 argc, char **argv) {
           goto end;
         }
 
-#ifndef NDEBUG
-        for (u32 i = 0; i < ir.procs.len; ++i)
-          proc_print(ir.procs.items + i);
-#endif
+        if (config.debug)
+          for (u32 i = 0; i < ir.procs.len; ++i)
+            proc_print(ir.procs.items + i);
 
         EModulePath module_path = {0};
         if (!compile_object_file(&sb, ir_path.ptr, asm_path.ptr, obj_path.ptr,
@@ -411,10 +411,9 @@ i32 main(i32 argc, char **argv) {
       goto end;
     }
 
-#ifndef NDEBUG
-    for (u32 i = 0; i < ir.procs.len; ++i)
-      proc_print(ir.procs.items + i);
-#endif
+    if (config.debug)
+      for (u32 i = 0; i < ir.procs.len; ++i)
+        proc_print(ir.procs.items + i);
 
     EModulePath module_path = {0};
     if (!compile_object_file(&sb, config.ir_path, config.asm_path,
