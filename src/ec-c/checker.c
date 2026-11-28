@@ -2219,7 +2219,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
 
         if (is_ptr) {
           if (instr->as.copy_from_field.take_ref) {
-            CERROR("Cannot take a reference to field ptr of type field\n");
+            CERROR("Cannot take a reference to field ptr of type str\n");
             goto fail;
           }
 
