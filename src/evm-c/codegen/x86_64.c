@@ -3,9 +3,7 @@
 #include "../codegen.h"
 #include "../utils.h"
 #include "../opt.h"
-#ifndef NDEBUG
 #include "../ir-print.h"
-#endif
 #include "shl/shl-log.h"
 
 // 8 bytes for base pointer + 8 for return address
@@ -1669,7 +1667,7 @@ static void write_instr(FILE *stream, Instrs *instrs, u32 index,
   }
 }
 
-void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir) {
+void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
   bool has_main = false;
 
   for (u32 i = 0; i < ir->procs.len; ++i) {
@@ -1776,9 +1774,8 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir) {
     u32 total_space_used = DEFAULT_STACK_SIZE + space_used.regs * 8 +
                                                 space_used.stack_size;
 
-#ifndef NDEBUG
-    proc_print(proc, &locs);
-#endif
+    if (debug)
+      proc_print(proc, &locs);
 
     write_cstr(stream, "global $");
     write_str(stream, proc->name);

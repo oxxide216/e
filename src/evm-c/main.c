@@ -11,12 +11,14 @@ typedef struct {
   char *input_path;
   char *output_path;
   bool  is_output_path_malloced;
+  bool  debug;
 } Config;
 
 static void print_usage(char *program_name) {
   fprintf(stderr, "Usage: %s <options...> <input file>\n\n", program_name);
   fprintf(stderr, "Options:\n");
   fprintf(stderr, "       -o <output file>          Specify output file\n");
+  fprintf(stderr, "       --debug                   Enable debug output (for compiler developers)\n");
 }
 
 static char *make_output_path(char *input_path) {
@@ -48,6 +50,8 @@ static Config config_create(i32 argc, char **argv) {
       }
 
       config.output_path = argv[++i];
+    } else if (strcmp(argv[i], "--debug") == 0) {
+      config.debug = true;
     } else if (argv[i][0] == '-') {
       print_usage(argv[0]);
       ERROR("Unknown option: %s\n", argv[i]);
@@ -118,7 +122,7 @@ i32 main(i32 argc, char **argv) {
     return 1;
   }
 
-  write_ir_as_asm_yasm_x86_64(output_file, &ir);
+  write_ir_as_asm_yasm_x86_64(output_file, &ir, config.debug);
 
   fclose(output_file);
   arena_free(&arena);

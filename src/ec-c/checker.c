@@ -1016,7 +1016,7 @@ static void collect_consts(EIr *ir, EInstrs *instrs,
     free(path.items);
 }
 
-static void patch_statics(EIr *ir, EInstrs *instrs, Vars *vars) {
+static bool patch_statics(EIr *ir, EInstrs *instrs, Vars *vars) {
   for (u32 i = 0; i < instrs->len; ++i) {
     EInstr *instr = instrs->items + i;
 
@@ -1082,61 +1082,9 @@ static void patch_statics(EIr *ir, EInstrs *instrs, Vars *vars) {
       } else if (instr->as.copy.src_index == (u32) -1) {
         EStaticVar *static_var = get_static_var(ir, instr->as.copy.src_name);
         if (static_var) {
-          EInstr alloc = {
-            EInstrKindAlloc,
-            {
-              .alloc = {
-                {},
-                vars->len,
-              },
-            },
-            {},
-          };
-          EInstr static_ref = {
-            EInstrKindStaticRef,
-            {
-              .static_ref = {
-                vars->len,
-                static_var->name,
-                static_var - ir->static_vars.items,
-              },
-            },
-            {},
-          };
-          EInstr copy_from_static = {
-            EInstrKindCopyFromStatic,
-            {
-              .copy_from_static = {
-                instr->as.copy.dest_name,
-                instr->as.copy.dest_index,
-                vars->len,
-              },
-            },
-            {},
-          };
-
-          *instr = alloc;
-          ++i;
-          insert_instr(instrs, i, static_ref);
-          ++i;
-          insert_instr(instrs, i, copy_from_static);
-
-          Var var = {
-            static_var->name,
-            {
-              ETypeKindPtr,
-              {
-                .ptr_target = malloc(sizeof(EType)),
-              },
-              {},
-              NULL,
-              0,
-              false,
-            },
-            false, {}, 0, false, false,
-          };
-          *var.type.ptr_target = type_clone(&static_var->type);
-          DA_APPEND(*vars, var);
+          // TODO: fix this. Probably by introducing AST
+          CERROR("Directly taking value of a static variable is not supported yet. Try taking a reference and then dereference it. This is temporary\n");
+          return false;
         }
       }
     } else if (instr->kind == EInstrKindRef) {
@@ -1160,6 +1108,8 @@ static void patch_statics(EIr *ir, EInstrs *instrs, Vars *vars) {
       }
     }
   }
+
+  return true;
 }
 
 static bool is_movable(EIr *ir, EType *type) {
@@ -1284,7 +1234,8 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
   u32 check_offset = 0;
 
   collect_consts(ir, &proc->instrs, varss->items + index, arena, &check_offset);
-  patch_statics(ir, &proc->instrs, varss->items + index);
+  if (!patch_statics(ir, &proc->instrs, varss->items + index))
+    goto fail;
 
   for (u32 i = 0; i < varss->items[index].len; ++i)
     if (!check_struct_existence(ir, &varss->items[index].items[i].type, NULL, NULL))
@@ -2067,7 +2018,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         src_type = src_type->ptr_target;
 
       if (src_type->kind != ETypeKindStruct && src_type->kind != ETypeKindStr) {
-        Str src_type_str = get_type_str(src_type);
+        Str src_type_str = get_type_str(&src->type);
         CERRORF("Attempt to access field of something that is not a structure nor an str, but "STR_FMT"\n",
                 STR_ARG(src_type_str));
         free_type_str(src_type_str, src_type);
@@ -2465,7 +2416,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         dest_type = dest_type->ptr_target;
 
       if (dest_type->kind != ETypeKindTuple) {
-        Str dest_type_str = get_type_str(dest_type);
+        Str dest_type_str = get_type_str(&dest->type);
         CERRORF("Attempt to access number field of something that is not a tuple, but "STR_FMT"\n",
                 STR_ARG(dest_type_str));
         free_type_str(dest_type_str, dest_type);
@@ -2516,7 +2467,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         src_type = src_type->ptr_target;
 
       if (src_type->kind != ETypeKindTuple) {
-        Str src_type_str = get_type_str(src_type);
+        Str src_type_str = get_type_str(&src->type);
         CERRORF("Attempt to access numbered field of something that is not a tuple, but "STR_FMT"\n",
                 STR_ARG(src_type_str));
         free_type_str(src_type_str, src_type);

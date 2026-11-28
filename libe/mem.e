@@ -33,7 +33,7 @@ proc alloc(size: u64) -> &u8
   let real_size = sizeof SegmentHeader + size
 
   let region_ptr = &first_region
-  let region = first_region
+  let region = *&first_region # TODO: fix this when compiler will be fixed
 
   while region != null
     let segment_ptr = &region.first_segment

@@ -1521,6 +1521,11 @@ static void parser_parse_post_expr_impl(Parser *parser, Str dest_name,
       bool not_last = (parser_peek_token(parser, &temp_token) != TokenStatusEOF &&
                        (temp_token.id == TT_OBRACE || temp_token.id == TT_DOT));
 
+      if (not_last || ref_token != NULL) {
+        Vars *vars = parser->varss->items + parser->varss->len - 1;
+        vars->items[temp1_index].referred_to = true;
+      }
+
       emit_instr(
         &parser->ir->procs,
         token,
@@ -1545,6 +1550,11 @@ static void parser_parse_post_expr_impl(Parser *parser, Str dest_name,
       Token temp_token;
       bool not_last = (parser_peek_token(parser, &temp_token) != TokenStatusEOF &&
                        (temp_token.id == TT_OBRACE || temp_token.id == TT_DOT));
+
+      if (not_last || ref_token != NULL) {
+        Vars *vars = parser->varss->items + parser->varss->len - 1;
+        vars->items[temp1_index].referred_to = true;
+      }
 
       if (field_name_token.id == TT_IDENT) {
         emit_instr(
@@ -1573,8 +1583,8 @@ static void parser_parse_post_expr_impl(Parser *parser, Str dest_name,
             temp0_index,
             str_to_u32(field_name_token.lexeme),
             false,
-            not_last,
-            ref_token != NULL,
+            not_last || ref_token != NULL,
+            !not_last && ref_token != NULL,
           },
         );
       }

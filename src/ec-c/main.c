@@ -219,7 +219,8 @@ static bool compile_object_file(StringBuilder *sb,
                                 EIr *ir, Varss *varss,
                                 EModulePath *path,
                                 bool include_deps,
-                                bool import_deps) {
+                                bool import_deps,
+                                bool debug) {
   remove(ir_path);
   FILE *ir_file = fopen(ir_path, "wb");
   if (!ir_file) {
@@ -237,6 +238,8 @@ static bool compile_object_file(StringBuilder *sb,
   sb_push(sb, asm_path);
   sb_push_char(sb, ' ');
   sb_push(sb, ir_path);
+  if (debug)
+    sb_push(sb, " --debug");
   sb_push_char(sb, '\0');
 
   if (system(sb->buffer) != 0)
@@ -320,7 +323,8 @@ i32 main(i32 argc, char **argv) {
 
         EModulePath module_path = {0};
         if (!compile_object_file(&sb, ir_path.ptr, asm_path.ptr, obj_path.ptr,
-                                 &ir, &varss, &module_path, false, true)) {
+                                 &ir, &varss, &module_path, false, true,
+                                 config.debug)) {
           result = 1;
           goto end;
         }
@@ -352,7 +356,8 @@ i32 main(i32 argc, char **argv) {
 
         EModulePath module_path = {0};
         if (!compile_object_file(&sb, ir_path.ptr, asm_path.ptr, obj_path.ptr,
-                                 &ir, &varss, &module_path, false, true)) {
+                                 &ir, &varss, &module_path, false, true,
+                                 config.debug)) {
           result = 1;
           goto end;
         }
@@ -374,7 +379,7 @@ i32 main(i32 argc, char **argv) {
                                  &included_deps.items[i].dep->ir,
                                  &included_deps.items[i].dep->varss,
                                  &included_deps.items[i].dep->path,
-                                 false, true)) {
+                                 false, true, config.debug)) {
           result = 1;
           goto end;
         }
@@ -418,7 +423,8 @@ i32 main(i32 argc, char **argv) {
     EModulePath module_path = {0};
     if (!compile_object_file(&sb, config.ir_path, config.asm_path,
                              config.obj_path, &ir, &varss, &module_path,
-                             !config.link_only, config.link_only)) {
+                             !config.link_only, config.link_only,
+                             config.debug)) {
       result = 1;
       goto end;
     }

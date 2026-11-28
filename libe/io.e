@@ -2,22 +2,60 @@ use unix -> O_RDONLY
 use str
 use mem
 
+const STDOUT_BUFFER_CAP = 4096
+
+static stdout_buffer: [u8;; 4096]
+static stdout_buffer_len: u64
+
 proc print(str: str)
-  unix::write(1, str.ptr, str.len as u64)
+  # TODO: fix this when compiler will be fixed
+  if *&stdout_buffer_len + str.len as u64 > STDOUT_BUFFER_CAP as u64
+    unix::write(1, (&stdout_buffer) as &u8, *&stdout_buffer_len)
+    stdout_buffer_len = 0 as u64
+  end
+
+  if *&stdout_buffer_len + str.len as u64 > STDOUT_BUFFER_CAP as u64 ||
+     (str.len > 0 as u32 && str.ptr[str.len - 1 as u32] == 10 as u8)
+    if *&stdout_buffer_len > 0 as u64
+      unix::write(1, (&stdout_buffer) as &u8, *&stdout_buffer_len)
+      stdout_buffer_len = 0 as u64
+    end
+    unix::write(1, str.ptr, str.len as u64)
+  else
+    mem::copy((&stdout_buffer) as &u8 + *&stdout_buffer_len, str.ptr, str.len as u64)
+    stdout_buffer_len = *&stdout_buffer_len + str.len as u64
+  end
 end
 
 proc println(str: str)
   print(str)
-  unix::write(1, "\n".ptr, 1 as u64)
+  print("\n")
 end
 
 proc print(str: &u8)
-  unix::write(1, str, str::cstr_len(str) as u64)
+  let len = str::cstr_len(str) as u64
+
+  if *&stdout_buffer_len + len > STDOUT_BUFFER_CAP as u64
+    unix::write(1, (&stdout_buffer) as &u8, *&stdout_buffer_len)
+    stdout_buffer_len = 0 as u64
+  end
+
+  if *&stdout_buffer_len + len > STDOUT_BUFFER_CAP as u64 ||
+     (len > 0 as u64 && str[len - 1 as u64] == 10 as u8)
+    if *&stdout_buffer_len > 0 as u64
+      unix::write(1, (&stdout_buffer) as &u8, *&stdout_buffer_len)
+      stdout_buffer_len = 0 as u64
+    end
+    unix::write(1, str, len as u64)
+  else
+    mem::copy((&stdout_buffer) as &u8 + *&stdout_buffer_len, str, len)
+    stdout_buffer_len = *&stdout_buffer_len + len
+  end
 end
 
 proc println(str: &u8)
   print(str)
-  unix::write(1, "\n".ptr, 1 as u64)
+  print("\n")
 end
 
 # TODO: make it return String when such type will be introduced
