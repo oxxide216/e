@@ -398,6 +398,7 @@ static void generate_drop_for_struct(EIr *ir, Varss *varss,
     {},
     0,
     false,
+    false,
   };
   DA_APPEND(vars, var);
 
@@ -479,6 +480,7 @@ static void generate_drop_for_struct(EIr *ir, Varss *varss,
         false,
         {},
         0,
+        false,
         false,
       };
       DA_APPEND(vars, var);
@@ -606,6 +608,7 @@ static void generate_drop_for_tuple(EIr *ir, Varss *varss, EType *type) {
     {},
     0,
     false,
+    false,
   };
   DA_APPEND(vars, var);
 
@@ -687,6 +690,7 @@ static void generate_drop_for_tuple(EIr *ir, Varss *varss, EType *type) {
         false,
         {},
         0,
+        false,
         false,
       };
       DA_APPEND(vars, var);
@@ -859,6 +863,7 @@ static void push_const(EConst *_const, Vars *vars, EInstrs *instrs,
       {},
       0,
       false,
+      false,
     };
     memset(var0.type.ptr_target, 0, sizeof(EType));
     *var0.type.ptr_target = type_clone(&_const->value.type);
@@ -872,6 +877,7 @@ static void push_const(EConst *_const, Vars *vars, EInstrs *instrs,
       false,
       {},
       0,
+      false,
       false,
     };
     DA_APPEND(*vars, var1);
@@ -944,6 +950,7 @@ static void push_const(EConst *_const, Vars *vars, EInstrs *instrs,
       false,
       {},
       0,
+      false,
       false,
     };
     DA_APPEND(*vars, var);
@@ -1097,7 +1104,7 @@ static void patch_statics(EIr *ir, EInstrs *instrs, Vars *vars) {
               0,
               false,
             },
-            false, {}, 0, false,
+            false, {}, 0, false, false,
           };
           memset(var.type.ptr_target, 0, sizeof(EType));
           *var.type.ptr_target = type_clone(&static_var->type);
@@ -1157,7 +1164,7 @@ static void patch_statics(EIr *ir, EInstrs *instrs, Vars *vars) {
               0,
               false,
             },
-            false, {}, 0, false,
+            false, {}, 0, false, false,
           };
           memset(var.type.ptr_target, 0, sizeof(EType));
           *var.type.ptr_target = type_clone(&static_var->type);
@@ -1322,9 +1329,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         !instr->as.copy.is_explicit &&
         instr->as.copy.src_index < varss->items[index].len) {
       Var *src = varss->items[index].items + instr->as.copy.src_index;
-      if (src->type.kind == ETypeKindStruct ||
-          src->type.kind == ETypeKindArray ||
-          src->type.kind == ETypeKindTuple) {
+      if (is_movable(ir, &src->type) || src->referred_to) {
         VarSubstitution var_subst = {
           i,
           instr->as.copy.dest_index,
@@ -1473,8 +1478,10 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         CHECK_VAR(instr->as.call.arg_indices.items[k], (Str) {0}, k, true);
 
         Var *arg = varss->items[index].items + instr->as.call.arg_indices.items[k];
-        if (is_movable(ir, &arg->type))
+        if (is_movable(ir, &arg->type)) {
           arg->moved = true;
+          arg->moved_loc = instr->loc;
+        }
         DA_APPEND(arg_types, &arg->type);
       }
 
@@ -1588,8 +1595,10 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         CHECK_VAR(instr->as.call_assign.arg_indices.items[k], (Str) {0}, k, true);
 
         Var *arg = varss->items[index].items + instr->as.call_assign.arg_indices.items[k];
-        if (is_movable(ir, &arg->type))
+        if (is_movable(ir, &arg->type)) {
           arg->moved = true;
+          arg->moved_loc = instr->loc;
+        }
         DA_APPEND(arg_types, &arg->type);
       }
 
@@ -1722,8 +1731,10 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         goto fail;
       }
 
-      if (is_movable(ir, &var->type))
+      if (is_movable(ir, &var->type)) {
         var->moved = true;
+        var->moved_loc = instr->loc;
+      }
     } break;
 
     case EInstrKindJump: break;
@@ -1826,9 +1837,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         goto fail;
       }
 
-      if (src->type.kind == ETypeKindStruct ||
-          src->type.kind == ETypeKindArray ||
-          src->type.kind == ETypeKindTuple) {
+      if (is_movable(ir, &src->type)) {
         src->moved = true;
         src->moved_loc = instr->loc;
       }
@@ -2057,9 +2066,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
           goto fail;
         }
 
-        if (src->type.kind == ETypeKindStruct ||
-            src->type.kind == ETypeKindArray ||
-            src->type.kind == ETypeKindTuple) {
+        if (is_movable(ir, &src->type)) {
           set_member_moved(dest_type, FIELD_INDEX(_struct, field), false);
           src->moved = true;
           src->moved_loc = instr->loc;
@@ -2164,9 +2171,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         }
 
         if (!instr->as.copy_from_field.take_ref &&
-            (dest->type.kind == ETypeKindStruct ||
-             dest->type.kind == ETypeKindArray ||
-             dest->type.kind == ETypeKindTuple))
+            is_movable(ir, &dest->type))
           set_member_moved(src_type, FIELD_INDEX(_struct, field), true);
 
         if (cloned)
@@ -2224,6 +2229,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
             false,
             {},
             0,
+            false,
             false,
           };
           DA_APPEND(varss->items[index], new_var);
@@ -2350,6 +2356,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
               false,
               {},
               0,
+              false,
               false,
             };
             DA_APPEND(varss->items[index], new_var);
@@ -2516,9 +2523,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         goto fail;
       }
 
-      if (src->type.kind == ETypeKindStruct ||
-          src->type.kind == ETypeKindArray ||
-          src->type.kind == ETypeKindTuple) {
+      if (is_movable(ir, &src->type)) {
         set_member_moved(dest_type, instr->as.copy_to_offset.dest_offset, false);
         src->moved = true;
         src->moved_loc = instr->loc;
@@ -2595,9 +2600,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
       CHECK_MEMBER(src_type, instr->as.copy_from_offset.src_offset, str_new(field_name));
 
       if (!instr->as.copy_from_offset.take_ref &&
-          (dest->type.kind == ETypeKindStruct ||
-           dest->type.kind == ETypeKindArray ||
-           dest->type.kind == ETypeKindTuple))
+          is_movable(ir, &dest->type))
         set_member_moved(src_type, instr->as.copy_from_offset.src_offset, true);
 
       if (instr->as.copy_from_offset.is_ref_explicit) {

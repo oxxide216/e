@@ -466,6 +466,7 @@ typedef struct {
   EInstrLoc  moved_loc;
   u32        scope_end_instr;
   bool       returned;
+  bool       referred_to;
 } Var;
 
 typedef Da(Var) Vars;

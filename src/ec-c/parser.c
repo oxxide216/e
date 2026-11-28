@@ -304,7 +304,7 @@ static void parser_parse_type_impl(Parser *parser) {
 static u32 alloc_var(Parser *parser, Str name, Token token) {
   Vars *vars = parser->varss->items + parser->varss->len - 1;
 
-  Var var = { name, {}, false, {}, 0, false };
+  Var var = { name, {}, false, {}, 0, false, false };
   DA_APPEND(*vars, var);
 
   emit_instr(
@@ -341,6 +341,8 @@ static void end_vars_scope(Parser *parser, u32 prev_begin, u32 end) {
     if (vars->items[i - 1].name.len > 0 &&
         vars->items[i - 1].scope_end_instr == 0) {
       Indices arg_indices = {0};
+
+      vars->items[i - 1].referred_to = true;
 
       u32 ptr = alloc_var(parser, (Str) {0}, (Token) {0});
       emit_instr(
@@ -550,8 +552,9 @@ static void backpatch_dest(EProc *proc, u32 starting_index, Str new_dest_name,
   }
 }
 
-static void backpatch_dest_ref(EProc *proc, u32 starting_index, Str new_dest_name,
-                               u32 new_dest_index, u32 prev_dest_index, Token *token) {
+static void backpatch_dest_ref(EProc *proc, Vars *vars, u32 starting_index,
+                               Str new_dest_name, u32 new_dest_index,
+                               u32 prev_dest_index, Token *token) {
   u32 first_index = (u32) -1;
 
   for (u32 i = starting_index + 1; i > 0; --i) {
@@ -689,6 +692,8 @@ static void backpatch_dest_ref(EProc *proc, u32 starting_index, Str new_dest_nam
     instr->as.copy_from_offset.take_ref = true;
     instr->as.copy_from_offset.is_ref_explicit = true;
   } else {
+    vars->items[prev_dest_index].referred_to = true;
+
     EInstr new_instr = {
       EInstrKindRef,
       {
@@ -1489,6 +1494,9 @@ static void parser_parse_post_expr_impl(Parser *parser, Str dest_name,
       );
 
       if (ref_token) {
+        Vars *vars = parser->varss->items + parser->varss->len - 1;
+        vars->items[temp1_index].referred_to = true;
+
         u32 temp2_index = alloc_var(parser, (Str) {0}, token);
         emit_instr(
           &parser->ir->procs,
@@ -1592,11 +1600,11 @@ static void parser_parse_post_expr_impl(Parser *parser, Str dest_name,
   } else {
     DA_REMOVE_AT(parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
     EProc *proc = parser->ir->procs.items + parser->ir->procs.len - 1;
+    Vars *vars = parser->varss->items + parser->varss->len - 1;
     if (ref_token)
-      backpatch_dest_ref(proc, index, dest_name, dest_index, temp0_index, &token);
+      backpatch_dest_ref(proc, vars, index, dest_name, dest_index, temp0_index, &token);
     else
       backpatch_dest(proc, index, dest_name, dest_index, temp0_index);
-    Vars *vars = parser->varss->items + parser->varss->len - 1;
     vars->items[dest_index].type = type_clone(&vars->items[temp0_index].type);
   }
 }
@@ -2877,6 +2885,7 @@ static void parser_parse_proc_impl(Parser *parser) {
       false,
       {},
       0,
+      false,
       false,
     };
     DA_APPEND(*vars, var);
