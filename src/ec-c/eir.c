@@ -668,6 +668,38 @@ bool populate_type_struct_ptrs(EIr *ir) {
   return true;
 }
 
+void remove_instr(EInstrs *instrs, u32 index) {
+  DA_REMOVE_AT(*instrs, index);
+
+  for (u32 i = 0; i < instrs->len; ++i) {
+    if (instrs->items[i].kind == EInstrKindJump &&
+        instrs->items[i].as.jump.target > index)
+      --instrs->items[i].as.jump.target;
+    else if (instrs->items[i].kind == EInstrKindJumpIf &&
+             instrs->items[i].as.jump_if.target > index)
+      --instrs->items[i].as.jump_if.target;
+    else if (instrs->items[i].kind == EInstrKindJumpIfNot &&
+             instrs->items[i].as.jump_if_not.target > index)
+      --instrs->items[i].as.jump_if_not.target;
+  }
+}
+
+void insert_instr(EInstrs *instrs, u32 index, EInstr instr) {
+  DA_INSERT(*instrs, index, instr);
+
+  for (u32 i = 0; i < instrs->len; ++i) {
+    if (instrs->items[i].kind == EInstrKindJump &&
+        instrs->items[i].as.jump.target >= index)
+      ++instrs->items[i].as.jump.target;
+    else if (instrs->items[i].kind == EInstrKindJumpIf &&
+             instrs->items[i].as.jump_if.target >= index)
+      ++instrs->items[i].as.jump_if.target;
+    else if (instrs->items[i].kind == EInstrKindJumpIfNot &&
+             instrs->items[i].as.jump_if_not.target >= index)
+      ++instrs->items[i].as.jump_if_not.target;
+  }
+}
+
 void proc_clone(EIr *ir, Varss *varss, EProc *proc, EProc *out_proc, Vars *out_vars) {
   EProc result = *proc;
 

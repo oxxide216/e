@@ -1059,7 +1059,7 @@ static void parser_parse_primary_expr_impl(Parser *parser, Str dest_name,
       parser_expect_token(parser, MASK(TT_CPAREN), "`,` or `)`");
 
       if (field_indices.len == 0) {
-        DA_REMOVE_AT(proc->instrs, alloc_index);
+        remove_instr(&proc->instrs, alloc_index);
         backpatch_dest(proc, proc->instrs.len - 1, dest_name, dest_index, temp0_index);
       } else {
         emit_instr(
@@ -1598,7 +1598,7 @@ static void parser_parse_post_expr_impl(Parser *parser, Str dest_name,
       },
     );
   } else {
-    DA_REMOVE_AT(parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
+    remove_instr(&parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
     EProc *proc = parser->ir->procs.items + parser->ir->procs.len - 1;
     Vars *vars = parser->varss->items + parser->varss->len - 1;
     if (ref_token)
@@ -1746,7 +1746,7 @@ static void parser_parse_mul_impl(Parser *parser, Str dest_name, u32 dest_index)
       },
     );
   } else {
-    DA_REMOVE_AT(parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
+    remove_instr(&parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
     backpatch_dest(parser->ir->procs.items + parser->ir->procs.len - 1,
                    index, dest_name, dest_index, temp0_index);
     Vars *vars = parser->varss->items + parser->varss->len - 1;
@@ -1802,7 +1802,7 @@ static void parser_parse_add_impl(Parser *parser, Str dest_name, u32 dest_index)
       },
     );
   } else {
-    DA_REMOVE_AT(parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
+    remove_instr(&parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
     backpatch_dest(parser->ir->procs.items + parser->ir->procs.len - 1,
                    index, dest_name, dest_index, temp0_index);
     Vars *vars = parser->varss->items + parser->varss->len - 1;
@@ -1858,7 +1858,7 @@ static void parser_parse_shift_impl(Parser *parser, Str dest_name, u32 dest_inde
       },
     );
   } else {
-    DA_REMOVE_AT(parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
+    remove_instr(&parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
     backpatch_dest(parser->ir->procs.items + parser->ir->procs.len - 1,
                    index, dest_name, dest_index, temp0_index);
     Vars *vars = parser->varss->items + parser->varss->len - 1;
@@ -1914,7 +1914,7 @@ static void parser_parse_bit_impl(Parser *parser, Str dest_name, u32 dest_index)
       },
     );
   } else {
-    DA_REMOVE_AT(parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
+    remove_instr(&parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
     backpatch_dest(parser->ir->procs.items + parser->ir->procs.len - 1,
                    index, dest_name, dest_index, temp0_index);
     Vars *vars = parser->varss->items + parser->varss->len - 1;
@@ -1966,7 +1966,7 @@ static void parser_parse_cmp_impl(Parser *parser, Str dest_name, u32 dest_index)
   }
 
   if (index != (u32) -1) {
-    DA_REMOVE_AT(parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
+    remove_instr(&parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
     backpatch_dest(parser->ir->procs.items + parser->ir->procs.len - 1,
                    index, dest_name, dest_index, temp0_index);
     Vars *vars = parser->varss->items + parser->varss->len - 1;
@@ -2117,7 +2117,7 @@ static void parser_parse_log_impl(Parser *parser, Str dest_name, u32 dest_index)
       },
     );
   } else {
-    DA_REMOVE_AT(parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
+    remove_instr(&parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
     backpatch_dest(parser->ir->procs.items + parser->ir->procs.len - 1,
                    index, dest_name, dest_index, temp0_index);
     Vars *vars = parser->varss->items + parser->varss->len - 1;

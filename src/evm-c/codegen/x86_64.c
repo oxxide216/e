@@ -1418,9 +1418,9 @@ static void write_instr(FILE *stream, Instrs *instrs, u32 index,
         write_cstr(stream, "[");
         if (*data_uninit_opt) {
           if (instr[-1].kind == InstrKindStoreData)
-            fprintf(stream, "data_%u],", instr[-1].as.store_data.data_index);
+            fprintf(stream, "data_%u+%u],", instr[-1].as.store_data.data_index, offset);
           else if (instr[-1].kind == InstrKindStoreUninit)
-            fprintf(stream, "uninit_%u],", instr[-1].as.store_uninit.uninit_index);
+            fprintf(stream, "uninit_%u+%u],", instr[-1].as.store_uninit.uninit_index, offset);
         } else {
           if (opt) {
             if (dest_loc->is_arg)
@@ -1507,9 +1507,9 @@ static void write_instr(FILE *stream, Instrs *instrs, u32 index,
         write_cstr(stream, "[");
         if (*data_uninit_opt) {
           if (instr[-1].kind == InstrKindStoreData)
-            fprintf(stream, "data_%u]\n", instr[-1].as.store_data.data_index);
+            fprintf(stream, "data_%u+%u]\n", instr[-1].as.store_data.data_index, offset);
           else if (instr[-1].kind == InstrKindStoreUninit)
-            fprintf(stream, "uninit_%u]\n", instr[-1].as.store_uninit.uninit_index);
+            fprintf(stream, "uninit_%u+%u]\n", instr[-1].as.store_uninit.uninit_index, offset);
         } else {
           if (opt) {
             if (src_loc->is_arg)

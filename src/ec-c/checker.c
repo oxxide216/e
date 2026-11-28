@@ -795,35 +795,6 @@ static bool str_eq_str_with_path(Str a, Str b, EModulePath *b_path) {
   return str_eq(a, b);
 }
 
-static void remove_instr(EInstrs *instrs, u32 index) {
-  DA_REMOVE_AT(*instrs, index);
-
-  for (u32 i = 0; i < instrs->len; ++i) {
-    if (instrs->items[i].kind == EInstrKindJump &&
-        instrs->items[i].as.jump.target > index)
-      --instrs->items[i].as.jump.target;
-    else if (instrs->items[i].kind == EInstrKindJumpIf &&
-             instrs->items[i].as.jump_if.target > index)
-      --instrs->items[i].as.jump_if.target;
-    else if (instrs->items[i].kind == EInstrKindJumpIfNot &&
-             instrs->items[i].as.jump_if_not.target > index)
-      --instrs->items[i].as.jump_if_not.target;
-  }
-}
-
-static void insert_instr(EInstrs *instrs, u32 index, EInstr instr) {
-  DA_INSERT(*instrs, index, instr);
-
-  for (u32 i = 0; i < instrs->len; ++i) {
-    if (instrs->items[i].kind == EInstrKindJump &&
-        instrs->items[i].as.jump.target >= index)
-      ++instrs->items[i].as.jump.target;
-    else if (instrs->items[i].kind == EInstrKindJumpIfNot &&
-             instrs->items[i].as.jump_if_not.target >= index)
-      ++instrs->items[i].as.jump_if_not.target;
-  }
-}
-
 static void push_const(EConst *_const, Vars *vars, EInstrs *instrs,
                        EData *data, EModulePath *path, Arena *arena,
                        u32 *var_index, u32 *check_offset) {
@@ -2103,6 +2074,8 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         goto fail;
       }
 
+      bool do_not_wrap = false;
+
       if (src_type->kind == ETypeKindStruct) {
         EStruct *_struct = src_type->_struct;
         if (!_struct) {
@@ -2182,6 +2155,8 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
 
         EType type;
         if (is_ptr) {
+          do_not_wrap = true;
+
           type = (EType) {
             ETypeKindPtr,
             {
@@ -2213,7 +2188,8 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         }
 
         if (is_ptr) {
-          if (instr->as.copy_from_field.take_ref) {
+          if (instr->as.copy_from_field.take_ref &&
+              instr->as.copy_from_field.is_ref_explicit) {
             CERROR("Cannot take a reference to field ptr of type str\n");
             goto fail;
           }
@@ -2427,16 +2403,18 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         }
       }
 
-      instr = proc->instrs.items + i;
-      dest = varss->items[index].items + instr->as.copy_from_field.dest_index;
-      if (instr->as.copy_from_field.is_ref_explicit) {
-        EType new_type = {0};
-        new_type.kind = ETypeKindPtr;
-        new_type.ptr_target = malloc(sizeof(EType));
-        *new_type.ptr_target = dest->type;
-        dest->type = new_type;
-      } else {
-        dest->type.is_implicit_ptr |= instr->as.copy_from_field.take_ref;
+      if (!do_not_wrap && instr->as.copy_from_field.take_ref) {
+        instr = proc->instrs.items + i;
+        dest = varss->items[index].items + instr->as.copy_from_field.dest_index;
+        if (instr->as.copy_from_field.is_ref_explicit) {
+          EType new_type = {0};
+          new_type.kind = ETypeKindPtr;
+          new_type.ptr_target = malloc(sizeof(EType));
+          *new_type.ptr_target = dest->type;
+          dest->type = new_type;
+        } else {
+          dest->type.is_implicit_ptr |= instr->as.copy_from_field.take_ref;
+        }
       }
     } break;
 

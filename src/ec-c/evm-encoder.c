@@ -389,7 +389,6 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
         fwrite(&instr->as.copy_from_ref.has_offset, 1, 1, stream);
         if (instr->as.copy_from_ref.has_offset)
           fwrite(&instr->as.copy_from_ref.src_offset_index, sizeof(instr->as.copy_from_ref.src_offset_index), 1, stream);
-
         Var *src = varss->items[i].items + instr->as.copy_from_ref.src_index;
 
         ValueKind src_target_kind = e_type_kind_to_evm_value_kind(src->type.ptr_target->kind);
@@ -602,10 +601,8 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
       case EInstrKindCopyToStatic: {
         fwrite(&instr->as.copy_to_static.dest_index, sizeof(instr->as.copy_to_static.dest_index), 1, stream);
 
-        Var *src = varss->items[i].items + instr->as.copy_to_static.src_index;
-
-        u32 size = get_type_size(&src->type);
-        fwrite(&size, sizeof(size), 1, stream);
+        i32 offset = 0;
+        fwrite(&offset, sizeof(offset), 1, stream);
 
         fwrite(&instr->as.copy_to_static.src_index, sizeof(instr->as.copy_to_static.src_index), 1, stream);
 
@@ -617,11 +614,10 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
         fwrite(&instr->as.copy_from_static.dest_index, sizeof(instr->as.copy_from_static.dest_index), 1, stream);
         fwrite(&instr->as.copy_from_static.src_index, sizeof(instr->as.copy_from_static.src_index), 1, stream);
 
-        Var *dest = varss->items[i].items + instr->as.copy_from_static.dest_index;    
+        i32 offset = 0;
+        fwrite(&offset, sizeof(offset), 1, stream);
 
-        u32 size = get_type_size(&dest->type);
-        fwrite(&size, sizeof(size), 1, stream);
-
+        Var *dest = varss->items[i].items + instr->as.copy_from_static.dest_index;
         ValueKind src_target_kind = e_type_kind_to_evm_value_kind(dest->type.kind);
         fwrite(&src_target_kind, 1, 1, stream);
 

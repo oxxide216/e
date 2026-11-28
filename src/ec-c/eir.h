@@ -508,6 +508,9 @@ bool check_struct_existence(EIr *ir, EType *type,
                             ETypes *generics);
 bool populate_type_struct_ptrs(EIr *ir);
 
+void remove_instr(EInstrs *instrs, u32 index);
+void insert_instr(EInstrs *instrs, u32 index, EInstr instr);
+
 void proc_clone(EIr *ir, Varss *varss, EProc *proc, EProc *out_proc, Vars *out_vars);
 
 void varss_destroy(Varss *varss);
