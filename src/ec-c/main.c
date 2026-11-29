@@ -364,8 +364,8 @@ i32 main(i32 argc, char **argv) {
       }
 
       for (u32 i = 0; i < included_deps.len; ++i) {
-        if (included_deps.items[i].dep->ir.is_copy ||
-            included_deps.items[i].dep->ir.is_from_cache)
+        if (included_deps.items[i].dep->is_copy ||
+            included_deps.items[i].dep->ir->is_from_cache)
           continue;
 
         relink = true;
@@ -376,8 +376,8 @@ i32 main(i32 argc, char **argv) {
         Str obj_path = prefix_module_path_with_other_path_zero_term(cache_path_str, path, STR_LIT(".o"), &arena, false);
 
         if (!compile_object_file(&sb, ir_path.ptr, asm_path.ptr, obj_path.ptr,
-                                 &included_deps.items[i].dep->ir,
-                                 &included_deps.items[i].dep->varss,
+                                 included_deps.items[i].dep->ir,
+                                 included_deps.items[i].dep->varss,
                                  &included_deps.items[i].dep->path,
                                  false, true, config.debug)) {
           result = 1;
@@ -393,7 +393,7 @@ i32 main(i32 argc, char **argv) {
         sb_push_char(&sb, ' ');
         sb_push_str(&sb, obj_path);
         for (u32 i = 0; i < included_deps.len; ++i) {
-          if (included_deps.items[i].dep->ir.is_copy)
+          if (included_deps.items[i].dep->is_copy)
             continue;
 
           Str path = merge_module_path(&included_deps.items[i].dep->path, &arena);

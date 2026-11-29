@@ -114,10 +114,10 @@ EProc *get_proc(EIr *ir, Str name, ETypeRefs *arg_types,
 
         if (str_eq(dep->path.items[dep->path.len - 1], prefix)) {
           if (out_ir)
-            *out_ir = &dep->ir;
+            *out_ir = dep->ir;
           if (out_varss)
-            *out_varss = &dep->varss;
-          return get_proc(&dep->ir, name, arg_types, ignore_paths,
+            *out_varss = dep->varss;
+          return get_proc(dep->ir, name, arg_types, ignore_paths,
                           ignore_generics, out_ir, out_varss);
         }
       }
@@ -154,20 +154,20 @@ EProc *get_proc(EIr *ir, Str name, ETypeRefs *arg_types,
     for (u32 j = 0; j < dep->imports.len; ++j) {
       if (str_eq(dep->imports.items[j], name)) {
         if (out_ir)
-          *out_ir = &dep->ir;
+          *out_ir = dep->ir;
         if (out_varss)
-          *out_varss = &dep->varss;
-        return get_proc(&dep->ir, name, arg_types, ignore_paths,
+          *out_varss = dep->varss;
+        return get_proc(dep->ir, name, arg_types, ignore_paths,
                         ignore_generics, out_ir, out_varss);
       }
     }
 
     if (ignore_paths) {
       if (out_ir)
-        *out_ir = &dep->ir;
+        *out_ir = dep->ir;
       if (out_varss)
-        *out_varss = &dep->varss;
-      EProc *proc = get_proc(&dep->ir, name, arg_types,
+        *out_varss = dep->varss;
+      EProc *proc = get_proc(dep->ir, name, arg_types,
                              ignore_paths, ignore_generics,
                              out_ir, out_varss);
       if (proc)
@@ -206,7 +206,7 @@ EModulePath get_proc_path(EIr *ir, Str name,
             new_path = dup_module_path(&dep->path);
 
           EModulePath result =
-            get_proc_path(&dep->ir, name, arg_indices,
+            get_proc_path(dep->ir, name, arg_indices,
                           vars, &new_path, ignore_paths);
 
           if (result.len == 0)
@@ -271,7 +271,7 @@ EModulePath get_proc_path(EIr *ir, Str name,
         new_path = dup_module_path(&dep->path);
 
       EModulePath result =
-        get_proc_path(&dep->ir, name, arg_indices,
+        get_proc_path(dep->ir, name, arg_indices,
                       vars, &new_path, ignore_paths);
       if (result.len > 0)
         return result;
@@ -295,7 +295,7 @@ EStruct *get_struct(EIr *ir, Str name) {
       EModuleDep *dep = ir->module_deps.items + i;
 
       if (str_eq(dep->path.items[dep->path.len - 1], prefix))
-        return get_struct(&dep->ir, name);
+        return get_struct(dep->ir, name);
     }
 
     return NULL;
@@ -310,7 +310,7 @@ EStruct *get_struct(EIr *ir, Str name) {
 
     for (u32 j = 0; j < dep->imports.len; ++j)
       if (str_eq(dep->imports.items[j], name))
-        return get_struct(&dep->ir, name);
+        return get_struct(dep->ir, name);
   }
 
   return NULL;
@@ -328,7 +328,7 @@ EIr *get_struct_ir(EIr *ir, Str name) {
       EModuleDep *dep = ir->module_deps.items + i;
 
       if (str_eq(dep->path.items[dep->path.len - 1], prefix))
-        return get_struct_ir(&dep->ir, name);
+        return get_struct_ir(dep->ir, name);
     }
 
     return NULL;
@@ -343,7 +343,7 @@ EIr *get_struct_ir(EIr *ir, Str name) {
 
     for (u32 j = 0; j < dep->imports.len; ++j)
       if (str_eq(dep->imports.items[j], name))
-        return get_struct_ir(&dep->ir, name);
+        return get_struct_ir(dep->ir, name);
   }
 
   return NULL;
@@ -377,7 +377,7 @@ EEnum *get_enum(EIr *ir, Str name) {
       EModuleDep *dep = ir->module_deps.items + i;
 
       if (str_eq(dep->path.items[dep->path.len - 1], prefix))
-        return get_enum(&dep->ir, name);
+        return get_enum(dep->ir, name);
     }
 
     return NULL;
@@ -392,7 +392,7 @@ EEnum *get_enum(EIr *ir, Str name) {
 
     for (u32 j = 0; j < dep->imports.len; ++j)
       if (str_eq(dep->imports.items[j], name))
-        return get_enum(&dep->ir, name);
+        return get_enum(dep->ir, name);
   }
 
   return NULL;
@@ -410,7 +410,7 @@ EUnion *get_union(EIr *ir, Str name) {
       EModuleDep *dep = ir->module_deps.items + i;
 
       if (str_eq(dep->path.items[dep->path.len - 1], prefix))
-        return get_union(&dep->ir, name);
+        return get_union(dep->ir, name);
     }
 
     return NULL;
@@ -425,7 +425,7 @@ EUnion *get_union(EIr *ir, Str name) {
 
     for (u32 j = 0; j < dep->imports.len; ++j)
       if (str_eq(dep->imports.items[j], name))
-        return get_union(&dep->ir, name);
+        return get_union(dep->ir, name);
   }
 
   return NULL;
@@ -1051,8 +1051,8 @@ bool proc_destroy(EIr *ir, Varss *varss, EProc *proc) {
   }
 
   for (u32 i = 0; i < ir->module_deps.len; ++i)
-    if (proc_destroy(&ir->module_deps.items[i].ir,
-                     &ir->module_deps.items[i].varss,
+    if (proc_destroy(ir->module_deps.items[i].ir,
+                     ir->module_deps.items[i].varss,
                      proc))
       return true;
 
@@ -1060,9 +1060,6 @@ bool proc_destroy(EIr *ir, Varss *varss, EProc *proc) {
 }
 
 void ir_destroy(EIr *ir) {
-  if (ir->is_copy)
-    return;
-
   for (u32 i = 0; i < ir->procs.len; ++i)
     _proc_destroy(ir->procs.items + i);
   if (ir->procs.items)
@@ -1121,12 +1118,17 @@ void ir_destroy(EIr *ir) {
   for (u32 i = 0; i < ir->module_deps.len; ++i) {
     EModuleDep *dep = ir->module_deps.items + i;
 
+    if (dep->is_copy)
+      continue;
+
     if (dep->path.items)
       free(dep->path.items);
     if (dep->imports.items)
       free(dep->imports.items);
-    ir_destroy(&dep->ir);
-    varss_destroy(&dep->varss);
+    ir_destroy(dep->ir);
+    varss_destroy(dep->varss);
+    free(dep->ir);
+    free(dep->varss);
   }
   if (ir->module_deps.items)
     free(ir->module_deps.items);

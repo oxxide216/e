@@ -973,13 +973,13 @@ static void find_and_push_const(EIr *ir, Vars *vars, EInstrs *instrs,
     EModuleDep *dep = ir->module_deps.items + i;
 
     DA_APPEND(*path, dep->path.items[dep->path.len - 1]);
-    find_and_push_const(&dep->ir, vars, instrs, path,
+    find_and_push_const(dep->ir, vars, instrs, path,
                         arena, name, var_index, check_offset);
     --path->len;
 
     for (u32 j = 0; j < dep->imports.len; ++j) {
       if (str_eq(dep->imports.items[j], name)) {
-        find_and_push_const(&dep->ir, vars, instrs, path,
+        find_and_push_const(dep->ir, vars, instrs, path,
                             arena, name, var_index, check_offset);
         break;
       }
@@ -1533,16 +1533,20 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
         arg_types.len == 1 &&
         arg_types.items[0]->kind == ETypeKindPtr &&
         str_eq(instr->as.call_assign.name, STR_LIT("copy"));
+      EProc *callee = NULL;
+
+      instr->as.call_assign.callee_ir = ir;
 
       if (is_copy) {
-        instr->as.call_assign.callee = get_proc(ir, instr->as.call_assign.name,
-                                                &arg_types, true, false, NULL, NULL);
+        callee = get_proc(ir, instr->as.call_assign.name,
+                          &arg_types, true, false,
+                          &instr->as.call_assign.callee_ir, NULL);
       } else {
-        EIr *callee_ir;
         Varss *callee_varss;
-        instr->as.call_assign.callee = get_proc(ir, instr->as.call_assign.name, &arg_types,
-                                                false, false, &callee_ir, &callee_varss);
-        if (!instr->as.call_assign.callee) {
+        callee = get_proc(ir, instr->as.call_assign.name, &arg_types,
+                          false, false, &instr->as.call_assign.callee_ir,
+                          &callee_varss);
+        if (!callee) {
           CERROR("Procedure ");
           fprintf_proc_signature(stderr, instr->as.call_assign.name, &arg_types);
           fprintf(stderr, " was not declared or defined\n");
@@ -1552,47 +1556,47 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
         }
 
         // TODO: infer generic types
-        if (instr->as.call_assign.generics.len !=
-            instr->as.call_assign.callee->generics.len) {
+        if (instr->as.call_assign.generics.len != callee->generics.len) {
           CERRORF("Invalid amount of generic arguments for "STR_FMT": %u/%u\n",
                   STR_ARG(instr->as.call_assign.name),
                   instr->as.call_assign.generics.len,
-                  instr->as.call_assign.callee->generics.len);
+                  callee->generics.len);
           goto fail;
         }
 
-        if (instr->as.call_assign.callee->generics.len > 0) {
-          instr->as.call_assign.callee =
-            handle_generic_callee(ir, callee_ir, callee_varss, arena,
-                                  instr->as.call_assign.callee,
+        if (callee->generics.len > 0) {
+          callee =
+            handle_generic_callee(ir, instr->as.call_assign.callee_ir,
+                                  callee_varss, arena, callee,
                                   &instr->as.call_assign.generics,
                                   amounts_of_drops_for_structs);
-          if (!instr->as.call_assign.callee)
+          if (!callee)
             goto fail;
 
-          for (u32 i = 0; i < instr->as.call_assign.callee->args.len; ++i) {
-            if (!type_eq(arg_types.items[i],
-                         &instr->as.call_assign.callee->args.items[i].type)) {
+          for (u32 i = 0; i < callee->args.len; ++i) {
+            if (!type_eq(arg_types.items[i], &callee->args.items[i].type)) {
               Str arg0_type_str = get_type_str(arg_types.items[i]);
-              Str arg1_type_str =
-                get_type_str(&instr->as.call_assign.callee->args.items[i].type);
+              Str arg1_type_str = get_type_str(&callee->args.items[i].type);
               CERRORF("Unexpected argument type for "STR_FMT": "STR_FMT", expected "STR_FMT"\n",
                       STR_ARG(instr->as.call.name),
                       STR_ARG(arg0_type_str),
                       STR_ARG(arg1_type_str));
               free_type_str(arg0_type_str, arg_types.items[i]);
-              free_type_str(arg1_type_str,
-                            &instr->as.call_assign.callee->args.items[i].type);
+              free_type_str(arg1_type_str, &callee->args.items[i].type);
               goto fail;
             }
           }
         }
       }
 
+      if (callee)
+        instr->as.call_assign.callee_index =
+          callee - instr->as.call_assign.callee_ir->procs.items;
+
       EType *return_type =
-        (is_copy && !instr->as.call_assign.callee) ?
+        (is_copy && !callee) ?
         arg_types.items[0]->ptr_target :
-        &instr->as.call_assign.callee->return_type;
+        &callee->return_type;
 
       if (arg_types.items)
         free(arg_types.items);
@@ -1612,7 +1616,7 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
         goto fail;
       }
 
-      if (is_copy && !instr->as.call_assign.callee) {
+      if (is_copy && !callee) {
         EInstr replacement = {
           EInstrKindCopyFromRef,
           {

@@ -27,7 +27,7 @@ static Str read_file_arena(char *path, Arena *arena) {
 static EIr *get_ir(IncludedDeps *deps, u64 hash) {
   for (u32 i = 0; i < deps->len; ++i)
     if (deps->items[i].hash == hash)
-      return &deps->items[i].dep->ir;
+      return deps->items[i].dep->ir;
 
   return NULL;
 }
@@ -41,7 +41,7 @@ bool load_module_deps(EIr *ir, Arena *arena, Str input_path,
     --temp_path.len;
 
   for (u32 i = 0; i < ir->module_deps.len; ++i) {
-    if (ir->module_deps.items[i].ir.is_copy)
+    if (ir->module_deps.items[i].is_copy)
       continue;
 
     EModulePath new_path;
@@ -53,6 +53,9 @@ bool load_module_deps(EIr *ir, Arena *arena, Str input_path,
     free(ir->module_deps.items[i].path.items);
     ir->module_deps.items[i].path = new_path;
     ir->module_deps.items[i].is_submodule = false;
+
+    ir->module_deps.items[i].ir = malloc(sizeof(*ir->module_deps.items[i].ir));
+    *ir->module_deps.items[i].ir = (EIr) {0};
 
     Str path = merge_module_path(&new_path, arena);
     Str full_module_path = prefix_module_path_with_other_path_zero_term(input_path, path, STR_LIT(".e"), arena, true);
@@ -82,26 +85,29 @@ bool load_module_deps(EIr *ir, Arena *arena, Str input_path,
         Str content = read_file_arena(full_cache_path.ptr, arena);
         if (content.len != (u32) -1) {
           u64 hash;
-          if (decode_cache(&ir->module_deps.items[i].ir, arena,
+          if (decode_cache(ir->module_deps.items[i].ir, arena,
                            (u8 *) content.ptr, content.len, &hash)) {
-            if (get_ir(included_deps, hash))
-              ir->module_deps.items[i].ir.is_copy = true;
+            EIr *included_ir = get_ir(included_deps, hash);
+            if (included_ir) {
+              free(ir->module_deps.items[i].ir);
+              ir->module_deps.items[i].ir = included_ir;
+              ir->module_deps.items[i].is_copy = true;
+            }
 
             IncludedDep dep = { hash, ir->module_deps.items + i };
             DA_APPEND(*included_deps, dep);
 
-            if (!load_module_deps(&ir->module_deps.items[i].ir, arena,
+            if (!load_module_deps(ir->module_deps.items[i].ir, arena,
                                   found_path, cache_path, include_paths,
                                   included_deps, &new_path, obj_ext))
               return false;
 
-            if (!populate_type_struct_ptrs(&ir->module_deps.items[i].ir))
+            if (!populate_type_struct_ptrs(ir->module_deps.items[i].ir))
               return false;
   
             loaded_cache = true;
           } else {
-            ERROR("Invalid cache in %s\n", full_cache_path.ptr);
-            ir->module_deps.items[i].ir = (EIr) {0};
+            WARN("Invalid cache in %s\n", full_cache_path.ptr);
           }
         }
       }
@@ -129,14 +135,18 @@ bool load_module_deps(EIr *ir, Arena *arena, Str input_path,
 
       EIr *included_ir = get_ir(included_deps, hash);
       if (included_ir) {
-        ir->module_deps.items[i].ir = *included_ir;
-        ir->module_deps.items[i].ir.is_copy = true;
+        free(ir->module_deps.items[i].ir);
+        ir->module_deps.items[i].ir = included_ir;
+        ir->module_deps.items[i].is_copy = true;
         free(code.ptr);
         continue;
       }
 
-      if (!parse(&ir->module_deps.items[i].ir,
-                 &ir->module_deps.items[i].varss,
+     ir->module_deps.items[i].varss = malloc(sizeof(*ir->module_deps.items[i].varss));
+      *ir->module_deps.items[i].varss = (Varss) {0};
+
+      if (!parse(ir->module_deps.items[i].ir,
+                 ir->module_deps.items[i].varss,
                  arena, code, found_path)) {
         free(code.ptr);
         return false;
@@ -144,13 +154,13 @@ bool load_module_deps(EIr *ir, Arena *arena, Str input_path,
 
       free(code.ptr);
 
-      if (!load_module_deps(&ir->module_deps.items[i].ir, arena,
+      if (!load_module_deps(ir->module_deps.items[i].ir, arena,
                             found_path, cache_path, include_paths,
                             included_deps, &new_path, obj_ext))
         return false;
 
-      if (!check_ir(&ir->module_deps.items[i].ir,
-                    &ir->module_deps.items[i].varss,
+      if (!check_ir(ir->module_deps.items[i].ir,
+                    ir->module_deps.items[i].varss,
                     arena, false))
         return false;
 
@@ -166,7 +176,7 @@ bool load_module_deps(EIr *ir, Arena *arena, Str input_path,
           return false;
         }
 
-        encode_cache(output_file, &ir->module_deps.items[i].ir, hash);
+        encode_cache(output_file, ir->module_deps.items[i].ir, hash);
 
         fclose(output_file);
       }

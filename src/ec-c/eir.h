@@ -5,6 +5,8 @@
 #include "shl/shl-str.h"
 #include "evm/ir.h"
 
+typedef struct EIr EIr;
+
 typedef enum {
   ETypeKindUnit = 0,
   ETypeKindS8,
@@ -184,7 +186,8 @@ typedef struct {
   Str      dest_name;
   u32      dest_index;
   Str      name;
-  EProc   *callee;
+  EIr     *callee_ir;
+  u32      callee_index;
   ETypes   generics;
   Indices  arg_indices;
 } EInstrCallAssign;
@@ -476,7 +479,7 @@ typedef struct {
 
 typedef Da(EStaticVar) EStaticVars;
 
-typedef struct {
+struct EIr {
   EProcs      procs;
   EStructs    structs;
   EEnums      enums;
@@ -485,9 +488,8 @@ typedef struct {
   EData       data;
   EStaticVars static_vars;
   EModuleDeps module_deps;
-  bool        is_copy;
   bool        is_from_cache;
-} EIr;
+};
 
 typedef struct {
   Str        name;
@@ -503,11 +505,12 @@ typedef Da(Var) Vars;
 typedef Da(Vars) Varss;
 
 struct EModuleDep {
-  EModulePath    path;
-  EModuleImports imports;
-  EIr            ir;
-  Varss          varss;
-  bool           is_submodule;
+  EModulePath     path;
+  EModuleImports  imports;
+  EIr            *ir;
+  Varss          *varss;
+  bool            is_submodule;
+  bool            is_copy;
 };
 
 EType type_clone(EType *type);

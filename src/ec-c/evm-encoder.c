@@ -342,7 +342,10 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
 
       case EInstrKindCallAssign: {
         fwrite(&instr->as.call_assign.dest_index, sizeof(instr->as.call_assign.dest_index), 1, stream);
-        EType *return_type = &instr->as.call_assign.callee->return_type;
+        EProc *callee =
+          instr->as.call_assign.callee_ir->procs.items +
+          instr->as.call_assign.callee_index;
+        EType *return_type = &callee->return_type;
         ValueKind kind = e_type_kind_to_evm_value_kind(return_type->kind);
         fwrite(&kind, 1, 1, stream);
 
@@ -738,12 +741,12 @@ static void traverse_deps(EIr *ir,
   for (u32 i = 0; i < ir->module_deps.len; ++i) {
     EModuleDep *dep = ir->module_deps.items + i;
 
-    if (dep->ir.is_copy)
+    if (dep->is_copy)
       continue;
 
-    for (u32 j = 0; j < dep->ir.procs.len; ++j) {
-      if (dep->ir.procs.items[j].generics.len == 0) {
-        if (!dep->ir.is_from_cache) {
+    for (u32 j = 0; j < dep->ir->procs.len; ++j) {
+      if (dep->ir->procs.items[j].generics.len == 0) {
+        if (!dep->ir->is_from_cache) {
           if (procs_len)
             ++*procs_len;
         } else if (procs_as_imports_len) {
@@ -752,13 +755,13 @@ static void traverse_deps(EIr *ir,
       }
     }
 
-    if (!dep->ir.is_from_cache) {
+    if (!dep->ir->is_from_cache) {
       if (data_len)
-        *data_len += dep->ir.data.len;
+        *data_len += dep->ir->data.len;
       if (static_vars_len)
-        *static_vars_len += dep->ir.static_vars.len;
+        *static_vars_len += dep->ir->static_vars.len;
     }
-    traverse_deps(&dep->ir, procs_len, data_len,
+    traverse_deps(dep->ir, procs_len, data_len,
                   static_vars_len, procs_as_imports_len);
   }
 }
@@ -771,9 +774,9 @@ static void traverse_all_deps(EIr *ir,
   for (u32 i = 0; i < ir->module_deps.len; ++i) {
     EModuleDep *dep = ir->module_deps.items + i;
 
-    for (u32 j = 0; j < dep->ir.procs.len; ++j) {
-      if (dep->ir.procs.items[j].generics.len == 0) {
-        if (!dep->ir.is_from_cache) {
+    for (u32 j = 0; j < dep->ir->procs.len; ++j) {
+      if (dep->ir->procs.items[j].generics.len == 0) {
+        if (!dep->ir->is_from_cache) {
           if (procs_len)
             ++*procs_len;
         }
@@ -783,13 +786,13 @@ static void traverse_all_deps(EIr *ir,
       }
     }
 
-    if (!dep->ir.is_from_cache) {
+    if (!dep->ir->is_from_cache) {
       if (data_len)
-        *data_len += dep->ir.data.len;
+        *data_len += dep->ir->data.len;
       if (static_vars_len)
-        *static_vars_len += dep->ir.static_vars.len;
+        *static_vars_len += dep->ir->static_vars.len;
     }
-    traverse_all_deps(&dep->ir, procs_len, data_len,
+    traverse_all_deps(dep->ir, procs_len, data_len,
                       static_vars_len, procs_as_imports_len);
   }
 }
@@ -804,7 +807,7 @@ static void encode_deps_procs(FILE *stream, EIr *ir,
 
   for (u32 i = 0; i < ir->module_deps.len; ++i) {
     EModuleDep *dep = ir->module_deps.items + i;
-    if (dep->ir.is_copy || dep->ir.is_from_cache)
+    if (dep->is_copy || dep->ir->is_from_cache)
       continue;
 
     EModulePath new_path;
@@ -813,11 +816,11 @@ static void encode_deps_procs(FILE *stream, EIr *ir,
     else
       new_path = dep->path;
 
-    encode_procs_no_len(stream, &dep->ir, &new_path,
-                        &dep->varss, *data_base, *static_base);
-    *data_base += dep->ir.data.len;
-    *static_base += dep->ir.static_vars.len;
-    encode_deps_procs(stream, &dep->ir, &new_path, data_base, static_base);
+    encode_procs_no_len(stream, dep->ir, &new_path,
+                        dep->varss, *data_base, *static_base);
+    *data_base += dep->ir->data.len;
+    *static_base += dep->ir->static_vars.len;
+    encode_deps_procs(stream, dep->ir, &new_path, data_base, static_base);
 
     if (dep->is_submodule)
       free(new_path.items);
@@ -827,22 +830,22 @@ static void encode_deps_procs(FILE *stream, EIr *ir,
 static void encode_deps_data(FILE *stream, EIr *ir) {
   for (u32 i = 0; i < ir->module_deps.len; ++i) {
     EModuleDep *dep = ir->module_deps.items + i;
-    if (dep->ir.is_copy || dep->ir.is_from_cache)
+    if (dep->is_copy || dep->ir->is_from_cache)
       continue;
 
-    encode_data_no_len(stream, &dep->ir.data);
-    encode_deps_data(stream, &dep->ir);
+    encode_data_no_len(stream, &dep->ir->data);
+    encode_deps_data(stream, dep->ir);
   }
 }
 
 static void encode_deps_static_vars(FILE *stream, EIr *ir) {
   for (u32 i = 0; i < ir->module_deps.len; ++i) {
     EModuleDep *dep = ir->module_deps.items + i;
-    if (dep->ir.is_copy || dep->ir.is_from_cache)
+    if (dep->is_copy || dep->ir->is_from_cache)
       continue;
 
-    encode_static_vars_no_len(stream, &dep->ir);
-    encode_deps_static_vars(stream, &dep->ir);
+    encode_static_vars_no_len(stream, dep->ir);
+    encode_deps_static_vars(stream, dep->ir);
   }
 }
 
@@ -861,8 +864,8 @@ static void encode_all_deps_procs_as_imports(FILE *stream, EIr *ir,
     else
       new_path = dep->path;
 
-    encode_procs_as_imports_no_len(stream, &dep->ir.procs, &new_path);
-    encode_all_deps_procs_as_imports(stream, &dep->ir, &new_path);
+    encode_procs_as_imports_no_len(stream, &dep->ir->procs, &new_path);
+    encode_all_deps_procs_as_imports(stream, dep->ir, &new_path);
 
     if (dep->is_submodule)
       free(new_path.items);
