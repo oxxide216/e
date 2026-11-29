@@ -1075,6 +1075,9 @@ bool proc_destroy(EIr *ir, Varss *varss, EProc *proc) {
 }
 
 void ir_destroy(EIr *ir) {
+  if (!ir)
+    return;
+
   for (u32 i = 0; i < ir->procs.len; ++i)
     _proc_destroy(ir->procs.items + i);
   if (ir->procs.items)
@@ -1142,10 +1145,14 @@ void ir_destroy(EIr *ir) {
       free(dep->path.items);
     if (dep->imports.items)
       free(dep->imports.items);
-    ir_destroy(dep->ir);
-    varss_destroy(dep->varss);
-    free(dep->ir);
-    free(dep->varss);
+    if (dep->ir) {
+      ir_destroy(dep->ir);
+      free(dep->ir);
+    }
+    if (dep->varss) {
+      varss_destroy(dep->varss);
+      free(dep->varss);
+    }
   }
   if (ir->module_deps.items)
     free(ir->module_deps.items);
