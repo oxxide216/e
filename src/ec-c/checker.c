@@ -1130,8 +1130,9 @@ static bool is_movable(EIr *ir, EType *type) {
   return get_proc(ir, STR_LIT("drop"), &arg_types, true, false, NULL, NULL) != NULL;
 }
 
-static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena, VarSubstitutions *var_substs,
-                       EProc *proc, u32 index, u8 *amounts_of_drops_for_structs);
+static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
+                       VarSubstitutions *var_substs, u32 index,
+                       u8 *amounts_of_drops_for_structs);
 
 static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
                                     Varss *varss, Arena *arena,
@@ -1220,9 +1221,7 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
 
   VarSubstitutions var_substs = {0};
   if (!check_proc(callee_ir, caller_ir, varss, arena, &var_substs,
-                  callee_ir->procs.items + callee_ir->procs.len - 1,
-                  callee_ir->procs.len - 1,
-                  amounts_of_drops_for_structs)) {
+                  callee_ir->procs.len - 1, amounts_of_drops_for_structs)) {
     if (var_substs.items)
       free(var_substs.items);
     return NULL;
@@ -1234,8 +1233,10 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
   return callee_ir->procs.items + callee_ir->procs.len - 1;
 }
 
-static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena, VarSubstitutions *var_substs,
-                       EProc *proc, u32 index, u8 *amounts_of_drops_for_structs) {
+static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
+                       VarSubstitutions *var_substs, u32 index,
+                       u8 *amounts_of_drops_for_structs) {
+  EProc *proc = ir->procs.items + index;
   u32 check_offset = 0;
 
   collect_consts(ir, &proc->instrs, varss->items + index, arena, &check_offset);
@@ -1421,6 +1422,8 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena, VarS
           if (generate_drops_for_tuples(ir, varss, amounts_of_drops_for_tuples, index))
             repeat = true;
         }
+
+        proc = ir->procs.items + index;
 
         bool removed = false;
 
@@ -2773,7 +2776,7 @@ bool check_ir(EIr *ir, Varss *varss, Arena *arena, bool require_main) {
       continue;
 
     if (!check_proc(ir, ir, varss, arena, &var_substs,
-                    proc, i, amounts_of_drops_for_structs))
+                    i, amounts_of_drops_for_structs))
       goto fail;
   }
 
