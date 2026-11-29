@@ -1130,10 +1130,11 @@ static bool is_movable(EIr *ir, EType *type) {
   return get_proc(ir, STR_LIT("drop"), &arg_types, true, false, NULL, NULL) != NULL;
 }
 
-static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *var_substs,
+static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena, VarSubstitutions *var_substs,
                        EProc *proc, u32 index, u8 *amounts_of_drops_for_structs);
 
-static EProc *handle_generic_callee(EIr *ir, Varss *varss, Arena *arena,
+static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
+                                    Varss *varss, Arena *arena,
                                     EProc *callee, ETypes *generics,
                                     u8 *amounts_of_drops_for_structs) {
   EType *args = alloca(callee->args.len * sizeof(*args));
@@ -1141,7 +1142,7 @@ static EProc *handle_generic_callee(EIr *ir, Varss *varss, Arena *arena,
     if (type_contains_generics(&callee->args.items[i].type)) {
       args[i] = type_replace_generics(&callee->args.items[i].type,
                                       &callee->generics, generics);
-      check_struct_existence(ir, args + i, &callee->generics, generics);
+      check_struct_existence(caller_ir, args + i, &callee->generics, generics);
     } else {
       args[i] = type_clone(&callee->args.items[i].type);
     }
@@ -1155,7 +1156,7 @@ static EProc *handle_generic_callee(EIr *ir, Varss *varss, Arena *arena,
   for (u32 i = 0; i < arg_types.len; ++i)
     arg_types.items[i] = args + i;
 
-  EProc *existing = get_proc(ir, callee->name, &arg_types, false, true, NULL, NULL);
+  EProc *existing = get_proc(callee_ir, callee->name, &arg_types, false, true, NULL, NULL);
 
   for (u32 i = 0; i < callee->args.len; ++i)
     type_free(args + i);
@@ -1165,7 +1166,7 @@ static EProc *handle_generic_callee(EIr *ir, Varss *varss, Arena *arena,
 
   EProc result;
   Vars vars;
-  proc_clone(ir, varss, callee, &result, &vars);
+  proc_clone(callee_ir, varss, callee, &result, &vars);
   result.generics.len = 0;
 
   for (u32 i = 0; i < callee->args.len; ++i) {
@@ -1173,8 +1174,8 @@ static EProc *handle_generic_callee(EIr *ir, Varss *varss, Arena *arena,
       result.args.items[i].type =
         type_replace_generics(&callee->args.items[i].type,
                               &callee->generics, generics);
-      check_struct_existence(ir, &result.args.items[i].type,
-                             &callee->generics, generics);
+      check_struct_existence2(callee_ir, caller_ir, &result.args.items[i].type,
+                              &callee->generics, generics);
     }
   }
 
@@ -1182,8 +1183,8 @@ static EProc *handle_generic_callee(EIr *ir, Varss *varss, Arena *arena,
     result.return_type =
       type_replace_generics(&callee->return_type,
                             &callee->generics, generics);
-    check_struct_existence(ir, &result.return_type,
-                           &callee->generics, generics);
+    check_struct_existence2(callee_ir, caller_ir, &result.return_type,
+                            &callee->generics, generics);
   }
 
   for (u32 i = 0; i < vars.len; ++i) {
@@ -1191,8 +1192,8 @@ static EProc *handle_generic_callee(EIr *ir, Varss *varss, Arena *arena,
       vars.items[i].type =
         type_replace_generics(&vars.items[i].type,
                               &callee->generics, generics);
-      check_struct_existence(ir, &vars.items[i].type,
-                             &callee->generics, generics);
+      check_struct_existence2(callee_ir, caller_ir, &vars.items[i].type,
+                              &callee->generics, generics);
     }
   }
 
@@ -1202,25 +1203,25 @@ static EProc *handle_generic_callee(EIr *ir, Varss *varss, Arena *arena,
       result.instrs.items[i].as.cast.dest_type =
         type_replace_generics(&result.instrs.items[i].as.cast.dest_type,
                               &callee->generics, generics);
-      check_struct_existence(ir, &result.instrs.items[i].as.cast.dest_type,
+      check_struct_existence(caller_ir, &result.instrs.items[i].as.cast.dest_type,
                              &callee->generics, generics);
     } else if (result.instrs.items[i].kind == EInstrKindSizeOf &&
                type_contains_generics(&result.instrs.items[i].as.size_of.type)) {
       result.instrs.items[i].as.size_of.type =
         type_replace_generics(&result.instrs.items[i].as.size_of.type,
                               &callee->generics, generics);
-      check_struct_existence(ir, &result.instrs.items[i].as.size_of.type,
-                             &callee->generics, generics);
+      check_struct_existence2(callee_ir, caller_ir, &result.instrs.items[i].as.size_of.type,
+                              &callee->generics, generics);
     }
   }
 
-
-  DA_APPEND(ir->procs, result);
+  DA_APPEND(callee_ir->procs, result);
   DA_APPEND(*varss, vars);
 
   VarSubstitutions var_substs = {0};
-  if (!check_proc(ir, varss, arena, &var_substs,
-                  ir->procs.items + ir->procs.len - 1, ir->procs.len - 1,
+  if (!check_proc(callee_ir, caller_ir, varss, arena, &var_substs,
+                  callee_ir->procs.items + callee_ir->procs.len - 1,
+                  callee_ir->procs.len - 1,
                   amounts_of_drops_for_structs)) {
     if (var_substs.items)
       free(var_substs.items);
@@ -1230,10 +1231,10 @@ static EProc *handle_generic_callee(EIr *ir, Varss *varss, Arena *arena,
   if (var_substs.items)
     free(var_substs.items);
 
-  return ir->procs.items + ir->procs.len - 1;
+  return callee_ir->procs.items + callee_ir->procs.len - 1;
 }
 
-static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *var_substs,
+static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena, VarSubstitutions *var_substs,
                        EProc *proc, u32 index, u8 *amounts_of_drops_for_structs) {
   u32 check_offset = 0;
 
@@ -1242,7 +1243,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
     goto fail;
 
   for (u32 i = 0; i < varss->items[index].len; ++i)
-    if (!check_struct_existence(ir, &varss->items[index].items[i].type, NULL, NULL))
+    if (!check_struct_existence2(ir, caller_ir, &varss->items[index].items[i].type, NULL, NULL))
       goto fail;
 
   for (u32 i = check_offset; i < proc->instrs.len; ++i) {
@@ -1297,8 +1298,8 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
 
         if (dest->type.generics.len > 0) {
           for (u32 k = 0; k < _struct->fields.len; ++k)
-            if (!check_struct_existence(ir, &_struct->fields.items[k].type,
-                                        &_struct->generics, &dest->type.generics))
+            if (!check_struct_existence2(ir, caller_ir, &_struct->fields.items[k].type,
+                                         &_struct->generics, &dest->type.generics))
               goto fail;
         }
       }
@@ -1455,7 +1456,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
             goto fail;
           }
 
-          if (!handle_generic_callee(callee_ir, callee_varss, arena, callee,
+          if (!handle_generic_callee(ir, callee_ir, callee_varss, arena, callee,
                                      &arg_types.items[0]->ptr_target->generics,
                                      amounts_of_drops_for_structs))
             goto fail;
@@ -1484,7 +1485,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
         }
 
         if (callee->generics.len > 0) {
-          callee = handle_generic_callee(callee_ir, callee_varss, arena,
+          callee = handle_generic_callee(ir, callee_ir, callee_varss, arena,
                                          callee, &instr->as.call.generics,
                                          amounts_of_drops_for_structs);
           if (!callee)
@@ -1559,7 +1560,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
 
         if (instr->as.call_assign.callee->generics.len > 0) {
           instr->as.call_assign.callee =
-            handle_generic_callee(callee_ir, callee_varss, arena,
+            handle_generic_callee(ir, callee_ir, callee_varss, arena,
                                   instr->as.call_assign.callee,
                                   &instr->as.call_assign.generics,
                                   amounts_of_drops_for_structs);
@@ -1889,7 +1890,7 @@ static bool check_proc(EIr *ir, Varss *varss, Arena *arena, VarSubstitutions *va
 
       if (dest->type.kind == ETypeKindUnit) {
         dest->type = type_clone(&instr->as.cast.dest_type);
-        if (!check_struct_existence(ir, &dest->type, NULL, NULL))
+        if (!check_struct_existence2(ir, caller_ir, &dest->type, NULL, NULL))
           goto fail;
       } else if (!type_eq(&instr->as.cast.dest_type, &dest->type)) {
         Str dest_type_str = get_type_str(&dest->type);
@@ -2771,7 +2772,7 @@ bool check_ir(EIr *ir, Varss *varss, Arena *arena, bool require_main) {
     if (proc->generics.len > 0)
       continue;
 
-    if (!check_proc(ir, varss, arena, &var_substs,
+    if (!check_proc(ir, ir, varss, arena, &var_substs,
                     proc, i, amounts_of_drops_for_structs))
       goto fail;
   }

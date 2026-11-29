@@ -302,12 +302,10 @@ static void write_loc_ensure_not_imm(FILE *stream, VarLoc *loc, u32 temp_reg_ind
 
 static void write_loc_part_of_size(FILE *stream, VarLoc *loc, u32 offset, u32 size) {
   if (loc->value >= 0) {
-    if (offset != 0) {
-      ERROR("Invalid offset for an in-register variable\n");
-      exit(1);
-    }
-
-    write_loc_of_size(stream, loc, size);
+    if (loc->is_arg)
+      write_str(stream, get_arg_regs(size)[loc->value + offset / size]);
+    else
+      write_str(stream, get_scratch_regs(size)[loc->value + offset / size]);
   } else {
     if (loc->is_arg) {
       if (loc->value >= 0) {
@@ -424,8 +422,8 @@ static bool is_valid_index_mul(u32 mul) {
   return mul == 1 || mul == 2 || mul == 4;
 }
 
-static void write_instr(FILE *stream, Instrs *instrs, u32 index,
-                        VarLocs *locs, JumpOpt *jump_opt,
+static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
+                        u32 index, VarLocs *locs, JumpOpt *jump_opt,
                         bool *data_uninit_opt, Str proc_name,
                         u32 total_space_used) {
   Instr *instr = instrs->items + index;
@@ -737,16 +735,25 @@ static void write_instr(FILE *stream, Instrs *instrs, u32 index,
                     instr[1].kind == InstrKindRet ||
                     instr[1].kind == InstrKindRetVal);
 
-    if (!is_tail &&
-        (instr->kind == InstrKindCallAssign ||
-         instr->kind == InstrKindCallRefAssign) &&
-        loc->size > 8 && loc->size != 16) {
-      write_cstr(stream, "  lea rdi,");
-      write_loc(stream, loc);
-      write_cstr(stream, "\n");
+    SpaceUsed args_space = {0};
+
+    if (!is_tail) {
+      if (proc->return_size > 8 && proc->return_size != 16)
+        write_cstr(stream, "  push rdi\n");
+
+      if ((instr->kind == InstrKindCallAssign ||
+           instr->kind == InstrKindCallRefAssign) &&
+          loc->size > 8 && loc->size != 16) {
+        write_cstr(stream, "  lea rdi,");
+        write_loc(stream, loc);
+        write_cstr(stream, "\n");
+
+        args_space.regs = 1;
+      }
     }
 
-    SpaceUsed args_space = {0};
+    u32 prev_regs = args_space.regs;
+
     for (u32 i = 0; i < arg_indices->len; ++i) {
       VarLoc *loc = locs->items + arg_indices->items[i];
 
@@ -773,7 +780,7 @@ static void write_instr(FILE *stream, Instrs *instrs, u32 index,
     if (!is_tail && aligned > 0)
       fprintf(stream, "  sub rsp,%u\n", aligned);
 
-    args_space.regs = 0;
+    args_space.regs = prev_regs;
     for (u32 i = 0; i < arg_indices->len; ++i) {
       VarLoc *loc = locs->items + arg_indices->items[i];
 
@@ -912,26 +919,30 @@ static void write_instr(FILE *stream, Instrs *instrs, u32 index,
     if (!is_tail && aligned > 0)
       fprintf(stream, "  add rsp,%u\n", aligned);
 
-    if (!is_tail &&
-        (instr->kind == InstrKindCallAssign ||
-         instr->kind == InstrKindCallRefAssign)) {
-      if (!loc->is_ret && (loc->size <= 8 || loc->size == 16)) {
-        u32 size = loc->size == 16 ? 8 : loc->size;
+    if (!is_tail) {
+      if (instr->kind == InstrKindCallAssign ||
+          instr->kind == InstrKindCallRefAssign) {
+        if (!loc->is_ret && (loc->size <= 8 || loc->size == 16)) {
+          u32 size = loc->size == 16 ? 8 : loc->size;
 
-        write_cstr(stream, "  mov ");
-        write_loc(stream, loc);
-        write_cstr(stream, ",");
-        write_str(stream, get_return_reg(size));
-        write_cstr(stream, "\n");
+          write_cstr(stream, "  mov ");
+          write_loc(stream, loc);
+          write_cstr(stream, ",");
+          write_str(stream, get_return_reg(size));
+          write_cstr(stream, "\n");
+        }
+
+        if (loc->size == 16) {
+          write_cstr(stream, "  mov ");
+          write_loc_part_of_size(stream, loc, 8, 8);
+          write_cstr(stream, ",");
+          write_str(stream, get_remainder_reg(8));
+          write_cstr(stream, "\n");
+        }
       }
 
-      if (loc->size == 16) {
-        write_cstr(stream, "  mov ");
-        write_loc_part_of_size(stream, loc, 8, 8);
-        write_cstr(stream, ",");
-        write_str(stream, get_remainder_reg(8));
-        write_cstr(stream, "\n");
-      }
+      if (proc->return_size > 8 && proc->return_size != 16)
+        write_cstr(stream, "  pop rdi\n");
     }
   } break;
 
@@ -1815,7 +1826,7 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
     write_cstr(stream, ".begin:\n");
 
     if (has_nested_call || instrs_clutter_second_return_reg) {
-      u32 arg_reg = 0;
+      u32 arg_reg = return_size_args_offset;
 
       if (return_size_vars_offset) {
         write_cstr(stream, "  mov ");
@@ -1866,7 +1877,7 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
           proc->instrs.items[j].kind == InstrKindCopyToRefFixed)
         for (u32 k = 0; k < locs.cap; ++k)
           locs.items[k].has_imm_value = false;
-      write_instr(stream, &proc->instrs, j, &locs, &jump_opt,
+      write_instr(stream, proc, &proc->instrs, j, &locs, &jump_opt,
                   &data_uninit_opt, proc->name, total_space_used);
     }
 
@@ -1891,7 +1902,7 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
           proc->last_instrs.items[j].kind == InstrKindCopyToRefFixed)
         for (u32 k = 0; k < locs.cap; ++k)
           locs.items[k].has_imm_value = false;
-      write_instr(stream, &proc->last_instrs, j, &locs, &jump_opt,
+      write_instr(stream, proc, &proc->last_instrs, j, &locs, &jump_opt,
                   &data_uninit_opt, proc->name, total_space_used);
     }
 

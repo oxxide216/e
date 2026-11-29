@@ -163,16 +163,15 @@ EProc *get_proc(EIr *ir, Str name, ETypeRefs *arg_types,
     }
 
     if (ignore_paths) {
+      if (out_ir)
+        *out_ir = &dep->ir;
+      if (out_varss)
+        *out_varss = &dep->varss;
       EProc *proc = get_proc(&dep->ir, name, arg_types,
                              ignore_paths, ignore_generics,
                              out_ir, out_varss);
-      if (proc) {
-        if (out_ir)
-          *out_ir = &dep->ir;
-        if (out_varss)
-          *out_varss = &dep->varss;
+      if (proc)
         return proc;
-      }
     }
   }
 
@@ -265,7 +264,11 @@ EModulePath get_proc_path(EIr *ir, Str name,
     }
 
     if (ignore_paths) {
-      EModulePath new_path = merge_module_paths(&temp_path, &dep->path);
+      EModulePath new_path;
+      if (dep->is_submodule)
+        new_path = merge_module_paths(&temp_path, &dep->path);
+      else
+        new_path = dup_module_path(&dep->path);
 
       EModulePath result =
         get_proc_path(&dep->ir, name, arg_indices,
@@ -579,38 +582,80 @@ void free_type_str(Str str, EType *type) {
       type->kind == ETypeKindStruct)
     free(str.ptr);
 }
-
 bool check_struct_existence(EIr *ir, EType *type,
                             ENames *generic_names,
                             ETypes *generics) {
+  return check_struct_existence2(ir, ir, type,
+                                 generic_names,
+                                 generics);
+}
+
+bool check_struct_existence2(EIr *ir, EIr *caller_ir,
+                             EType *type,
+                             ENames *generic_names,
+                             ETypes *generics) {
   if (type->kind == ETypeKindStruct) {
     if (generic_names)
       for (u32 i = 0; i < generic_names->len; ++i)
         if (str_eq(generic_names->items[i], type->name))
-          return !generics || check_struct_existence(ir, generics->items + i,
-                                                     generic_names, generics);
+          return !generics || check_struct_existence2(ir, caller_ir, generics->items + i,
+                                                      generic_names, generics);
 
-    type->_struct = get_struct(ir, type->name);
-    if (!type->_struct) {
-      PERROR(STR_FMT":%u:%u: ", "Structure "STR_FMT" was not defined\n",
-             STR_ARG(type->loc.file_path),
-             type->loc.row + 1,
-             type->loc.col + 1,
-             STR_ARG(type->name));
-      return false;
+    if (type->_struct) {
+      for (u32 j = 0; j < type->generics.len; ++j)
+        return check_struct_existence2(ir, caller_ir,
+                                       type->generics.items + j,
+                                       generic_names, generics);
+
+      return true;
     }
+
+    EIr *irs[] = { ir, caller_ir };
+
+    for (u32 i = 0; i < 1 + (ir != caller_ir); ++i) {
+      type->kind = ETypeKindStruct;
+      type->_struct = get_struct(irs[i], type->name);
+      if (type->_struct) {
+        for (u32 j = 0; j < type->generics.len; ++j)
+          return check_struct_existence2(ir, caller_ir,
+                                         type->generics.items + j,
+                                         generic_names, generics);
+
+        return true;
+      }
+
+      type->kind = ETypeKindEnum;
+      type->_enum = get_enum(irs[i], type->name);
+      if (type->_enum)
+        return true;
+
+      type->kind = ETypeKindUnion;
+      type->_union = get_union(irs[i], type->name);
+      if (type->_union)
+        return true;
+    }
+
+    PERROR(STR_FMT":%u:%u: ", "Type "STR_FMT" was not defined\n",
+           STR_ARG(type->loc.file_path),
+           type->loc.row + 1,
+           type->loc.col + 1,
+           STR_ARG(type->name));
+    return false;
   } else if (type->kind == ETypeKindPtr) {
-    return check_struct_existence(ir, type->ptr_target, generic_names, generics);
+    return check_struct_existence2(ir, caller_ir, type->ptr_target, generic_names, generics);
   } else if (type->kind == ETypeKindArray) {
-    return check_struct_existence(ir, type->array_element, generic_names, generics);
+    return check_struct_existence2(ir, caller_ir, type->array_element, generic_names, generics);
   } else if (type->kind == ETypeKindTuple) {
     for (u32 i = 0; i < type->tuple_types.len; ++i)
-      if (!check_struct_existence(ir, type->tuple_types.items + i, generic_names, generics))
+      if (!check_struct_existence2(ir, caller_ir, type->tuple_types.items + i, generic_names, generics))
         return false;
   } else if (type->kind == ETypeKindEnum) {
+    if (type->_enum)
+      return true;
+
     type->_enum = get_enum(ir, type->name);
     if (!type->_enum) {
-      PERROR(STR_FMT":%u:%u: ", "Enum "STR_FMT" was not defined\n",
+      PERROR(STR_FMT":%u:%u: ", "Type "STR_FMT" was not defined\n",
              STR_ARG(type->loc.file_path),
              type->loc.row + 1,
              type->loc.col + 1,
@@ -618,15 +663,12 @@ bool check_struct_existence(EIr *ir, EType *type,
       return false;
     }
   } else if (type->kind == ETypeKindUnion) {
-    if (generic_names)
-      for (u32 i = 0; i < generic_names->len; ++i)
-        if (str_eq(generic_names->items[i], type->name))
-          return !generics || check_struct_existence(ir, generics->items + i,
-                                                     generic_names, generics);
+    if (type->_union)
+      return true;
 
     type->_union = get_union(ir, type->name);
     if (!type->_union) {
-      PERROR(STR_FMT":%u:%u: ", "Union "STR_FMT" was not defined\n",
+      PERROR(STR_FMT":%u:%u: ", "Type "STR_FMT" was not defined\n",
              STR_ARG(type->loc.file_path),
              type->loc.row + 1,
              type->loc.col + 1,
@@ -1045,6 +1087,17 @@ void ir_destroy(EIr *ir) {
   }
   if (ir->enums.items)
     free(ir->enums.items);
+
+  for (u32 i = 0; i < ir->unions.len; ++i) {
+    EUnion *_union = ir->unions.items + i;
+
+    for (u32 j = 0; j < _union->fields.len; ++j)
+        type_free(&_union->fields.items[j].type);
+    if (_union->fields.items)
+      free(_union->fields.items);
+  }
+  if (ir->unions.items)
+    free(ir->unions.items);
 
   for (u32 i = 0; i < ir->consts.len; ++i)
     type_free(&ir->consts.items[i].value.type);

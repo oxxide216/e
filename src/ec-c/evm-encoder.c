@@ -21,8 +21,13 @@ static u32 get_type_size(EType *type) {
 
   case ETypeKindStruct: {
     StructSizeCalc ssc = ssc_make(arch);
-    for (u32 i = 0; i < type->_struct->fields.len; ++i)
-      ssc_append_field(&ssc, get_type_size(&type->_struct->fields.items[i].type));
+    for (u32 i = 0; i < type->_struct->fields.len; ++i) {
+      EType field_type =
+        type_replace_generics(&type->_struct->fields.items[i].type,
+                              &type->_struct->generics, &type->generics);
+      ssc_append_field(&ssc, get_type_size(&field_type));
+      type_free(&field_type);
+    }
     u32 size = ssc_get_result(&ssc);
     return size == 0 ? 1 : size;
   }
@@ -480,11 +485,20 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
           EStruct *_struct = dest_type->_struct;
           u32 index = 0;
 
-          while (!str_eq(_struct->fields.items[index].name, instr->as.copy_to_field.dest_field_name))
-            ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index++].type));
+          while (!str_eq(_struct->fields.items[index].name, instr->as.copy_to_field.dest_field_name)) {
+            EType field_type =
+              type_replace_generics(&_struct->fields.items[index++].type,
+                                    &_struct->generics, &dest_type->generics);
+            ssc_append_field(&ssc, get_type_size(&field_type));
+            type_free(&field_type);
+          }
 
-          i32 offset = ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index].type));
+          EType field_type =
+            type_replace_generics(&_struct->fields.items[index++].type,
+                                  &_struct->generics, &dest_type->generics);
+          i32 offset = ssc_append_field(&ssc, get_type_size(&field_type));
           fwrite(&offset, sizeof(offset), 1, stream);
+          type_free(&field_type);
         } else if (dest_type->kind == ETypeKindUnion) {
           i32 offset = 0;
           fwrite(&offset, sizeof(offset), 1, stream);
@@ -507,19 +521,30 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
         if (src_type->kind == ETypeKindPtr)
           src_type = src_type->ptr_target;
 
-        EField *field = NULL;
         if (src_type->kind == ETypeKindStruct) {
           StructSizeCalc ssc = ssc_make(arch);
           EStruct *_struct = src_type->_struct;
           u32 index = 0;
 
-          while (!str_eq(_struct->fields.items[index].name, instr->as.copy_from_field.src_field_name))
-            ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index++].type));
+          while (!str_eq(_struct->fields.items[index].name, instr->as.copy_from_field.src_field_name)) {
+            EType field_type =
+              type_replace_generics(&_struct->fields.items[index++].type,
+                                    &_struct->generics, &src_type->generics);
+            ssc_append_field(&ssc, get_type_size(&field_type));
+            type_free(&field_type);
+          }
 
-          i32 offset = ssc_append_field(&ssc, get_type_size(&_struct->fields.items[index].type));
+          EType field_type =
+            type_replace_generics(&_struct->fields.items[index].type,
+                                  &_struct->generics, &src_type->generics);
+
+          i32 offset = ssc_append_field(&ssc, get_type_size(&field_type));
           fwrite(&offset, sizeof(offset), 1, stream);
 
-          field = _struct->fields.items + index;
+          ValueKind src_target_kind = e_type_kind_to_evm_value_kind(field_type.kind);
+          fwrite(&src_target_kind, 1, 1, stream);
+
+          type_free(&field_type);
         } else if (src_type->kind == ETypeKindUnion) {
           EUnion *_union = src_type->_union;
           u32 index = 0;
@@ -530,11 +555,10 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
           i32 offset = 0;
           fwrite(&offset, sizeof(offset), 1, stream);
 
-          field = _union->fields.items + index;
+          EType *type = &_union->fields.items[index].type;
+          ValueKind src_target_kind = e_type_kind_to_evm_value_kind(type->kind);
+          fwrite(&src_target_kind, 1, 1, stream);
         }
-
-        ValueKind src_target_kind = e_type_kind_to_evm_value_kind(field->type.kind);
-        fwrite(&src_target_kind, 1, 1, stream);
 
         bool deref = src->type.kind == ETypeKindStr ||
                      src->type.kind == ETypeKindPtr ||
@@ -592,7 +616,7 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
           fwrite(&offset, sizeof(offset), 1, stream);
           ValueKind src_target_kind = ValueKindUnsigned;
           fwrite(&src_target_kind, 1, 1, stream);
-        } else {
+        } else if (src_type->kind == ETypeKindTuple) {
           StructSizeCalc ssc = ssc_make(arch);
 
           for (u32 k = 0; k < instr->as.copy_from_offset.src_offset; ++k)
@@ -956,7 +980,12 @@ static void _value_to_bytes(Bytes *bytes, EValue *value) {
     u32 len = bytes->len;
 
     for (u32 i = 0; i < value->type._struct->fields.len; ++i) {
-      u32 size = get_type_size(&value->type._struct->fields.items[i].type);
+      EType field_type =
+        type_replace_generics(&value->type._struct->fields.items[i].type,
+                              &value->type._struct->generics,
+                              &value->type.generics);
+
+      u32 size = get_type_size(&field_type);
       u32 offset = ssc_append_field(&ssc, size);
       for (u32 j = bytes->len; j < len + offset; ++j)
         DA_APPEND(*bytes, 0);
@@ -976,6 +1005,8 @@ static void _value_to_bytes(Bytes *bytes, EValue *value) {
       else
         for (u32 i = bytes->len; i < len + offset + size; ++i)
           DA_APPEND(*bytes, 0);
+
+      type_free(&field_type);
     }
 
     u32 size = ssc_get_result(&ssc);

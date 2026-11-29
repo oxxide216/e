@@ -539,6 +539,10 @@ void free_type_str(Str str, EType *type);
 bool check_struct_existence(EIr *ir, EType *type,
                             ENames *generic_names,
                             ETypes *generics);
+bool check_struct_existence2(EIr *ir, EIr *caller_ir,
+                             EType *type,
+                             ENames *generic_names,
+                             ETypes *generics);
 bool populate_type_struct_ptrs(EIr *ir);
 
 void remove_instr(EInstrs *instrs, u32 index);

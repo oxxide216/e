@@ -5,12 +5,12 @@ build_dir = build
 src = src/ec-c/**.c src/common-c/**.c
 deps = lexgen
 ghost_deps = src/ec-c/grammar.h
-cflags = $cflags -DNDEBUG
+cflags = $cflags
 incpath = $build_dir
 
 [evm]
 src = src/evm-c/**.c src/common-c/**.c
-cflags = $cflags -DNDEBUG
+cflags = $cflags
 incpath = $build_dir
 
 [esm]
