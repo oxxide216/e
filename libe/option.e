@@ -1,5 +1,3 @@
-use unix
-
 enum OptionKind
   None,
   Some,

@@ -154,6 +154,9 @@ bool load_module_deps(EIr *ir, Arena *arena, Str input_path,
 
       free(code.ptr);
 
+      IncludedDep dep = { hash, ir->module_deps.items + i };
+      DA_APPEND(*included_deps, dep);
+
       if (!load_module_deps(ir->module_deps.items[i].ir, arena,
                             found_path, cache_path, include_paths,
                             included_deps, &new_path, obj_ext))
@@ -163,9 +166,6 @@ bool load_module_deps(EIr *ir, Arena *arena, Str input_path,
                     ir->module_deps.items[i].varss,
                     arena, false))
         return false;
-
-      IncludedDep dep = { hash, ir->module_deps.items + i };
-      DA_APPEND(*included_deps, dep);
 
       if (cache_path.len != (u32) -1) {
         remove(full_cache_path.ptr);
