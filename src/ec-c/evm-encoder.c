@@ -184,13 +184,25 @@ static void sb_push_type_hash(StringBuilder *sb, EType *type) {
   if (type->kind == ETypeKindPtr) {
     sb_push_type_hash(sb, type->ptr_target);
   } else if (type->kind == ETypeKindArray) {
+    sb_push_u32(sb, type->array_len);
     sb_push_type_hash(sb, type->array_element);
   } else if (type->kind == ETypeKindStruct) {
     sb_push_u64(sb, str_hash(type->_struct->name));
+    for (u32 i = 0; i < type->_struct->fields.len; ++i) {
+      EType field_type =
+        type_replace_generics(&type->_struct->fields.items[i].type,
+                              &type->_struct->generics, &type->generics);
+      sb_push_type_hash(sb, &field_type);
+      type_free(&field_type);
+    }
   } else if (type->kind == ETypeKindTuple) {
     sb_push_u32(sb, type->tuple_types.len);
     for (u32 i = 0; i < type->tuple_types.len; ++i)
       sb_push_type_hash(sb, type->tuple_types.items + i);
+  } else if (type->kind == ETypeKindEnum) {
+    sb_push_u64(sb, str_hash(type->_enum->name));
+  } else if (type->kind == ETypeKindUnion) {
+    sb_push_u64(sb, str_hash(type->_union->name));
   }
 }
 
@@ -204,11 +216,15 @@ static Str mangle_proc_name(EProc *proc, EModulePath *path) {
   sb_push_u32(&sb, proc->args.len);
   for (u32 i = 0; i < proc->args.len; ++i)
     sb_push_type_hash(&sb, &proc->args.items[i].type);
+  sb_push_char(&sb, '?');
+  sb_push_type_hash(&sb, &proc->return_type);
+
   return sb_to_str(sb);
 }
 
 static Str mangle_callee_name(Str name, Indices *arg_indices,
-                              Vars *vars, EModulePath *path) {
+                              EType *return_type, Vars *vars,
+                              EModulePath *path) {
   StringBuilder sb = {0};
   for (u32 i = 0; i < path->len; ++i) {
     sb_push_str(&sb, path->items[i]);
@@ -225,6 +241,8 @@ static Str mangle_callee_name(Str name, Indices *arg_indices,
     Var *var = vars->items + arg_indices->items[i];
     sb_push_type_hash(&sb, &var->type);
   }
+  sb_push_char(&sb, '?');
+  sb_push_type_hash(&sb, return_type);
   return sb_to_str(sb);
 }
 
@@ -318,6 +336,10 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
         if (str_eq(instr->as.call.name, STR_LIT("main"))) {
           encode_str(stream, instr->as.call.name);
         } else {
+          EProc *callee =
+            instr->as.call.callee_ir->procs.items +
+            instr->as.call.callee_index;
+          EType *return_type = &callee->return_type;
           EModulePath temp_path =
             get_proc_path(ir, instr->as.call.name,
                           &instr->as.call.arg_indices,
@@ -326,7 +348,8 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
           Str mangled_name =
             mangle_callee_name(instr->as.call.name,
                                &instr->as.call.arg_indices,
-                               varss->items + i, &temp_path);
+                               return_type, varss->items + i,
+                               &temp_path);
           encode_str(stream, mangled_name);
           free(mangled_name.ptr);
           if (temp_path.items != path->items)
@@ -359,7 +382,8 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
           Str mangled_name =
             mangle_callee_name(instr->as.call_assign.name,
                                &instr->as.call_assign.arg_indices,
-                               varss->items + i, &temp_path);
+                               return_type, varss->items + i,
+                               &temp_path);
           encode_str(stream, mangled_name);
           free(mangled_name.ptr);
           if (temp_path.items != path->items)

@@ -378,7 +378,7 @@ static void end_vars_scope(Parser *parser, u32 prev_begin, u32 end) {
         &parser->ir->procs,
         (Token) {},
         EInstrKindCall,
-        .call = { STR_LIT("drop"), {}, arg_indices },
+        .call = { STR_LIT("drop"), NULL, 0, {}, arg_indices },
       );
     }
 
@@ -2405,7 +2405,7 @@ static void parser_parse_stmt_impl(Parser *parser) {
         &parser->ir->procs,
         token,
         EInstrKindCall,
-        .call = { name_token.lexeme, generics, arg_indices },
+        .call = { name_token.lexeme, NULL, 0, generics, arg_indices },
       );
     } else if (token.id == TT_OBRACE || token.id == TT_DOT) {
       u32 temp0_index;

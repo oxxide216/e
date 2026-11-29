@@ -175,9 +175,11 @@ typedef struct {
 } EInstrBinOp;
 
 typedef struct {
-  Str     name;
-  ETypes  generics;
-  Indices arg_indices;
+  Str      name;
+  EIr     *callee_ir;
+  u32      callee_index;
+  ETypes   generics;
+  Indices  arg_indices;
 } EInstrCall;
 
 typedef struct EProc EProc;

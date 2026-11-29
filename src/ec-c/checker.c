@@ -459,6 +459,8 @@ static void generate_drop_for_struct(EIr *ir, Varss *varss,
         {
           .call = {
             STR_LIT("drop"),
+            NULL,
+            0,
             {},
             arg_indices,
           },
@@ -566,6 +568,8 @@ static bool generate_drops_for_structs(EIr *ir, Varss *varss,
           {
             .call = {
               STR_LIT("?drop"),
+              NULL,
+              0,
               {},
               arg_indices,
             },
@@ -669,6 +673,8 @@ static void generate_drop_for_tuple(EIr *ir, Varss *varss, EType *type) {
         {
           .call = {
             STR_LIT("drop"),
+            NULL,
+            0,
             {},
             arg_indices,
           },
@@ -1149,21 +1155,50 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
     }
   }
 
-  ETypeRefs arg_types;
-  arg_types.len = callee->args.len;
-  arg_types.cap = arg_types.len;
-  arg_types.items = alloca(arg_types.cap * sizeof(*arg_types.items));
+  EType new_return_type;
+  bool cloned_new_return_type =
+    type_contains_generics(&callee->return_type);
+  if (cloned_new_return_type) {
+    new_return_type =
+      type_replace_generics(&callee->return_type,
+                            &callee->generics, generics);
+    check_struct_existence2(callee_ir, caller_ir, &new_return_type,
+                            &callee->generics, generics);
+  } else {
+    new_return_type = callee->return_type;
+  }
 
-  for (u32 i = 0; i < arg_types.len; ++i)
-    arg_types.items[i] = args + i;
+  EProc *existing = NULL;
 
-  EProc *existing = get_proc(callee_ir, callee->name, &arg_types, false, true, NULL, NULL);
+  for (u32 i = 0; i < callee_ir->procs.len; ++i) {
+    EProc *_proc = callee_ir->procs.items + i;
 
-  for (u32 i = 0; i < callee->args.len; ++i)
-    type_free(args + i);
+    if (_proc == callee ||
+        !str_eq(_proc->name, callee->name) ||
+        _proc->args.len != callee->args.len ||
+        !type_eq(&_proc->return_type, &new_return_type))
+      continue;
 
-  if (existing)
+    bool all = true;
+
+    for (u32 j = 0; j < _proc->args.len; ++j) {
+      if (!type_eq(&_proc->args.items[j].type, args + j)) {
+        all = false;
+        break;
+      }
+    }
+
+    if (all) {
+      existing = _proc;
+      break;
+    }
+  }
+
+  if (existing) {
+    if (cloned_new_return_type)
+      type_free(&new_return_type);
     return existing;
+  }
 
   EProc result;
   Vars vars;
@@ -1172,7 +1207,6 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
 
   for (u32 i = 0; i < callee->args.len; ++i) {
     if (type_contains_generics(&callee->args.items[i].type)) {
-      type_free(&result.args.items[i].type);
       result.args.items[i].type =
         type_replace_generics(&callee->args.items[i].type,
                               &callee->generics, generics);
@@ -1181,13 +1215,9 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
     }
   }
 
-  if (type_contains_generics(&callee->return_type)) {
+  if (cloned_new_return_type) {
     type_free(&result.return_type);
-    result.return_type =
-      type_replace_generics(&callee->return_type,
-                            &callee->generics, generics);
-    check_struct_existence2(callee_ir, caller_ir, &result.return_type,
-                            &callee->generics, generics);
+    result.return_type = new_return_type;
   }
 
   for (u32 i = 0; i < vars.len; ++i) {
@@ -1417,6 +1447,9 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
       }
 
       bool is_drop = str_eq(instr->as.call.name, STR_LIT("drop"));
+      EProc *callee = NULL;
+
+      instr->as.call.callee_ir = ir;
 
       if (is_drop) {
         bool repeat = true;
@@ -1433,10 +1466,10 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
 
         bool removed = false;
 
-        EIr *callee_ir;
         Varss *callee_varss;
-        EProc *callee = get_proc(ir, instr->as.call.name, &arg_types,
-                                 true, false, &callee_ir, &callee_varss);
+        callee = get_proc(ir, instr->as.call.name, &arg_types,
+                          true, false, &instr->as.call.callee_ir,
+                          &callee_varss);
 
         Var *var = NULL;
         if (i > 0) {
@@ -1473,16 +1506,16 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
             goto fail;
           }
 
-          if (!handle_generic_callee(ir, callee_ir, callee_varss, arena, callee,
+          if (!handle_generic_callee(ir, instr->as.call.callee_ir, callee_varss, arena, callee,
                                      &arg_types.items[0]->ptr_target->generics,
                                      amounts_of_drops_for_structs))
             goto fail;
         }
       } else {
-        EIr *callee_ir;
         Varss *callee_varss;
-        EProc *callee = get_proc(ir, instr->as.call.name, &arg_types,
-                                 false, false, &callee_ir, &callee_varss);
+        callee = get_proc(ir, instr->as.call.name, &arg_types,
+                          false, false, &instr->as.call.callee_ir,
+                          &callee_varss);
         if (!callee) {
           CERROR("Procedure ");
           fprintf_proc_signature(stderr, instr->as.call.name, &arg_types);
@@ -1502,8 +1535,9 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
         }
 
         if (callee->generics.len > 0) {
-          callee = handle_generic_callee(ir, callee_ir, callee_varss, arena,
-                                         callee, &instr->as.call.generics,
+          callee = handle_generic_callee(ir, instr->as.call.callee_ir,
+                                         callee_varss, arena, callee,
+                                         &instr->as.call.generics,
                                          amounts_of_drops_for_structs);
           if (!callee)
             goto fail;
@@ -1523,6 +1557,10 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
           }
         }
       }
+
+      if (callee)
+        instr->as.call.callee_index =
+          callee - instr->as.call.callee_ir->procs.items;
 
       if (arg_types.items)
         free(arg_types.items);
