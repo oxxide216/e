@@ -1439,8 +1439,16 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
                                  true, false, &callee_ir, &callee_varss);
 
         Var *var = NULL;
-        if (i > 0 && instr[-1].kind == EInstrKindRef)
-          var = varss->items[index].items + instr[-1].as.ref.src_index;
+        if (i > 0) {
+          if (instr[-1].kind == EInstrKindRef)
+            var = varss->items[index].items + instr[-1].as.ref.src_index;
+          else if (instr[-1].kind == EInstrKindCopyFromField &&
+                   instr[-1].as.copy_from_field.take_ref)
+            var = varss->items[index].items + instr[-1].as.copy_from_field.src_index;
+          else if (instr[-1].kind == EInstrKindCopyFromOffset &&
+                   instr[-1].as.copy_from_offset.take_ref)
+            var = varss->items[index].items + instr[-1].as.copy_from_offset.src_index;
+        }
 
         if (!callee || !var || var->moved || var->returned) {
           free(instr->as.call.arg_indices.items);
@@ -2765,12 +2773,10 @@ bool check_ir(EIr *ir, Varss *varss, Arena *arena, bool require_main) {
   if (!populate_type_struct_ptrs(ir))
     goto fail;
 
-  u32 procs_len = ir->procs.len;
-
   u8 *amounts_of_drops_for_structs = alloca(ir->structs.len);
   memset(amounts_of_drops_for_structs, 0, ir->structs.len);
 
-  for (u32 i = 0; i < procs_len; ++i) {
+  for (u32 i = 0; i < ir->procs.len; ++i) {
     EProc *proc = ir->procs.items + i;
 
     if (str_eq(proc->name, STR_LIT("main"))) {
