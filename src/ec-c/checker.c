@@ -1192,10 +1192,11 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
 
   for (u32 i = 0; i < vars.len; ++i) {
     if (type_contains_generics(&vars.items[i].type)) {
-      type_free(&vars.items[i].type);
-      vars.items[i].type =
+      EType type =
         type_replace_generics(&vars.items[i].type,
                               &callee->generics, generics);
+      type_free(&vars.items[i].type);
+      vars.items[i].type = type;
       check_struct_existence2(callee_ir, caller_ir, &vars.items[i].type,
                               &callee->generics, generics);
     }
@@ -1206,7 +1207,7 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
         type_contains_generics(&result.instrs.items[i].as.cast.dest_type)) {
       type_free(&result.instrs.items[i].as.cast.dest_type);
       result.instrs.items[i].as.cast.dest_type =
-        type_replace_generics(&result.instrs.items[i].as.cast.dest_type,
+        type_replace_generics(&callee->instrs.items[i].as.cast.dest_type,
                               &callee->generics, generics);
       check_struct_existence(caller_ir, &result.instrs.items[i].as.cast.dest_type,
                              &callee->generics, generics);
@@ -1214,7 +1215,7 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
                type_contains_generics(&result.instrs.items[i].as.size_of.type)) {
       type_free(&result.instrs.items[i].as.size_of.type);
       result.instrs.items[i].as.size_of.type =
-        type_replace_generics(&result.instrs.items[i].as.size_of.type,
+        type_replace_generics(&callee->instrs.items[i].as.size_of.type,
                               &callee->generics, generics);
       check_struct_existence2(callee_ir, caller_ir, &result.instrs.items[i].as.size_of.type,
                               &callee->generics, generics);

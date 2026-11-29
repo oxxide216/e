@@ -1093,9 +1093,6 @@ void ir_destroy(EIr *ir) {
   if (ir->structs.items)
     free(ir->structs.items);
 
-  if (ir->unions.items)
-    free(ir->unions.items);
-
   for (u32 i = 0; i < ir->enums.len; ++i) {
     EEnum *_enum = ir->enums.items + i;
 
