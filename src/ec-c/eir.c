@@ -19,11 +19,13 @@ EType type_clone(EType *type) {
     for (u32 i = 0; i < new_type.tuple_types.len; ++i)
       new_type.tuple_types.items[i] = type_clone(type->tuple_types.items + i);
   } else if (new_type.kind == ETypeKindStruct) {
-    new_type.generics.cap = new_type.generics.len;
-    new_type.generics.items =
-      malloc(new_type.generics.cap * sizeof(*new_type.generics.items));
-    for (u32 i = 0; i < new_type.generics.len; ++i)
-      new_type.generics.items[i] = type_clone(type->generics.items + i);
+    if (new_type.generics.len > 0) {
+      new_type.generics.cap = new_type.generics.len;
+      new_type.generics.items =
+        malloc(new_type.generics.cap * sizeof(*new_type.generics.items));
+      for (u32 i = 0; i < new_type.generics.len; ++i)
+        new_type.generics.items[i] = type_clone(type->generics.items + i);
+    }
   }
   if (new_type.moved_members) {
     new_type.moved_members = malloc(new_type.moved_members_len);
@@ -91,6 +93,8 @@ void type_free(EType *type) {
     if (type->tuple_types.items)
       free(type->tuple_types.items);
   } else if (type->kind == ETypeKindStruct) {
+    for (u32 i = 0; i < type->generics.len; ++i)
+      type_free(type->generics.items + i);
     if (type->generics.items)
       free(type->generics.items);
   }
@@ -929,8 +933,16 @@ void insert_instr(EInstrs *instrs, u32 index, EInstr instr) {
 void proc_clone(EIr *ir, Varss *varss, EProc *proc, EProc *out_proc, Vars *out_vars) {
   EProc result = *proc;
 
+  if (result.generics.len > 0) {
+    result.generics.cap = result.generics.len;
+    result.generics.items = malloc(result.generics.cap * sizeof(*result.generics.items));
+    memcpy(result.generics.items, proc->generics.items,
+           result.generics.cap * sizeof(*result.generics.items));
+  }
+
   if (result.args.len > 0) {
-    result.args.items = malloc(result.args.len * sizeof(*result.args.items));
+    result.args.cap = result.args.len;
+    result.args.items = malloc(result.args.cap * sizeof(*result.args.items));
     for (u32 i = 0; i < proc->args.len; ++i) {
       result.args.items[i] = proc->args.items[i];
       result.args.items[i].type = type_clone(&result.args.items[i].type);
@@ -1009,6 +1021,9 @@ void varss_destroy(Varss *varss) {
 }
 
 void _proc_destroy(EProc *proc) {
+  if (proc->generics.items)
+    free(proc->generics.items);
+
   for (u32 i = 0; i < proc->args.len; ++i)
     type_free(&proc->args.items[i].type);
   if (proc->args.items)
@@ -1070,11 +1085,16 @@ void ir_destroy(EIr *ir) {
 
     for (u32 j = 0; j < _struct->fields.len; ++j)
         type_free(&_struct->fields.items[j].type);
+    if (_struct->generics.items)
+      free(_struct->generics.items);
     if (_struct->fields.items)
       free(_struct->fields.items);
   }
   if (ir->structs.items)
     free(ir->structs.items);
+
+  if (ir->unions.items)
+    free(ir->unions.items);
 
   for (u32 i = 0; i < ir->enums.len; ++i) {
     EEnum *_enum = ir->enums.items + i;

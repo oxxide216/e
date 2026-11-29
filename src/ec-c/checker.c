@@ -1172,6 +1172,7 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
 
   for (u32 i = 0; i < callee->args.len; ++i) {
     if (type_contains_generics(&callee->args.items[i].type)) {
+      type_free(&result.args.items[i].type);
       result.args.items[i].type =
         type_replace_generics(&callee->args.items[i].type,
                               &callee->generics, generics);
@@ -1181,6 +1182,7 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
   }
 
   if (type_contains_generics(&callee->return_type)) {
+    type_free(&result.return_type);
     result.return_type =
       type_replace_generics(&callee->return_type,
                             &callee->generics, generics);
@@ -1190,6 +1192,7 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
 
   for (u32 i = 0; i < vars.len; ++i) {
     if (type_contains_generics(&vars.items[i].type)) {
+      type_free(&vars.items[i].type);
       vars.items[i].type =
         type_replace_generics(&vars.items[i].type,
                               &callee->generics, generics);
@@ -1201,6 +1204,7 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
   for (u32 i = 0; i < result.instrs.len; ++i) {
     if (result.instrs.items[i].kind == EInstrKindCast &&
         type_contains_generics(&result.instrs.items[i].as.cast.dest_type)) {
+      type_free(&result.instrs.items[i].as.cast.dest_type);
       result.instrs.items[i].as.cast.dest_type =
         type_replace_generics(&result.instrs.items[i].as.cast.dest_type,
                               &callee->generics, generics);
@@ -1208,6 +1212,7 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
                              &callee->generics, generics);
     } else if (result.instrs.items[i].kind == EInstrKindSizeOf &&
                type_contains_generics(&result.instrs.items[i].as.size_of.type)) {
+      type_free(&result.instrs.items[i].as.size_of.type);
       result.instrs.items[i].as.size_of.type =
         type_replace_generics(&result.instrs.items[i].as.size_of.type,
                               &callee->generics, generics);
