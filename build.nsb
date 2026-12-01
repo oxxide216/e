@@ -19,9 +19,10 @@ cflags = $cflags
 incpath = $build_dir
 
 [etest]
-src = src/etest-c/**.c
-cflags = $cflags
-incpath = $build_dir
+type = custom
+cmd = ./ec -I . -o etest src/etest-e/main.e
+src = src/etest-e/**.e libe/**.e
+deps = ec evm
 
 [lexgen]
 type = static_lib
