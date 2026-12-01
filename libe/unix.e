@@ -58,6 +58,8 @@ const POLLERR = 8
 const POLLHUP = 16
 const POLLNVAL = 32
 
+const WNOHANG = 1
+
 struct PollFd
   fd: s32,
   events: s16,   # Requested events
@@ -190,10 +192,43 @@ proc munmap(addr: u64, len: u64) -> s64
   retval syscall(11, addr as s64, len as s64)
 end
 
+proc execve(filename: &u8, argv: &&u8, envp: &&u8) -> s64
+  retval syscall(59, filename as s64, argv as s64, envp as s64)
+end
+
 proc brk(brk: u64) -> s64
   retval syscall(12, brk as s64)
 end
 
+proc pipe(pipefd: &[s32;; 2]) -> s64
+  retval syscall(22, pipefd as s64)
+end
+
+proc dup2(oldfd: s32, newfd: s32) -> s64
+  retval syscall(33, oldfd as s64, newfd as s64)
+end
+
+proc fork() -> s64
+  retval syscall(57)
+end
+
 proc exit(code: u8) -> s64
   retval syscall(60, code as s64)
+end
+
+# TODO: add RUsage structure
+proc wait4(pid: s64, wstatus: &s32, options: s32) -> s64
+  retval syscall(61, pid, wstatus as s64, options as s64, 0)
+end
+
+proc wtermsig(wstatus: s32) -> s32
+  retval wstatus & 127 as s32
+end
+
+proc wifexited(wstatus: s32) -> bool
+  retval wtermsig(wstatus) == 0 as s32
+end
+
+proc wexitstatus(wstatus: s32) -> s32
+  retval (wstatus & 65280 as s32) >> 8 as s32
 end

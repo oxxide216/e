@@ -60,6 +60,63 @@ proc println(str: &String)
   print("\n")
 end
 
+proc print(num: s64)
+  if num == 0
+    print("0")
+    ret
+  end
+
+  let neg = false
+  if num < 0
+    neg = true
+    num = 0 - num
+  end
+
+  let buf = [u8;; 64]
+  let len = 0
+
+  while num > 0
+    buf[63 - len] = (num % 10 + 48) as u8
+    num = num / 10
+    len = len + 1
+  end
+
+  if neg
+    buf[63 - len] = 45 as u8
+    len = len + 1
+  end
+
+  print(&buf[64 - len], len as u32)
+end
+
+proc println(num: s64)
+  print(num)
+  print("\n")
+end
+
+proc print(num: u64)
+  if num == 0 as u64
+    print("0")
+    ret
+  end
+
+  let buf = [u8;; 64]
+  let len = 0
+
+  while num > 0 as u64
+    buf[63 - len] = (num % 10 as u64 + 48 as u64) as u8
+    num = num / 10 as u64
+    len = len + 1
+  end
+
+  print(&buf[64 - len], len as u32)
+end
+
+proc println(num: u64)
+  print(num)
+  print("\n")
+end
+
 proc read_file(path: &u8) -> Option\String/
   let fs = unix::FileStat: end
   if unix::stat(path, &fs) < 0

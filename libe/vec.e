@@ -40,3 +40,19 @@ proc push\T/(self: &Vec\T/, element: T)
   self.items[self.count] = element
   self.count = self.count + 1 as u32
 end
+
+proc remove\T/(self: &Vec\T/, index: u32)
+  if index >= self.count
+    ret
+  end
+
+  drop(&self.items[index as u64])
+
+  if index + 1 as u32 < self.count
+    mem::move((self.items + index as u64 * sizeof T) as &u8,
+              (self.items + index as u64 * sizeof T + sizeof T) as &u8,
+              (self.count - index - 1 as u32) as u64 * sizeof T)
+  end
+
+  self.count = self.count - 1 as u32
+end

@@ -32,6 +32,66 @@ proc drop(self: &String)
   end
 end
 
+proc concat(a: &u8, a_len: u32, b: &u8, b_len: u32) -> String
+  let len = a_len + b_len
+  let data = mem::alloc(len as u64 + 1 as u64)
+  mem::copy(data,                a, a_len as u64)
+  mem::copy(data + a_len as u64, b, b_len as u64)
+  data[len as u64] = 0 as u8
+  retval String:
+    data = data,
+    len = len,
+  end
+end
+
+proc concat(a: str, b: str) -> String
+  retval concat(a.ptr, a.len, b.ptr, b.len)
+end
+
+proc concat(a: str, b: &String) -> String
+  retval concat(a.ptr, a.len, b.data, b.len)
+end
+
+proc concat(a: &String, b: str) -> String
+  retval concat(a.data, a.len, b.ptr, b.len)
+end
+
+proc concat(a: &String, b: &String) -> String
+  retval concat(a.data, a.len, b.data, b.len)
+end
+
+proc eq(a: &u8, a_len: u32, b: &u8, b_len: u32) -> bool
+  if a_len != b_len
+    retval false
+  end
+
+  let i = 0 as u32
+  while i < a_len
+    if a[i] != b[i]
+      retval false
+    end
+    i = i + 1 as u32
+  end
+
+  retval true
+end
+
+proc eq(a: str, b: str) -> bool
+  retval eq(a.ptr, a.len, b.ptr, b.len)
+end
+
+proc eq(a: str, b: &String) -> bool
+  retval eq(a.ptr, a.len, b.data, b.len)
+end
+
+proc eq(a: &String, b: str) -> bool
+  retval eq(a.data, a.len, b.ptr, b.len)
+end
+
+proc eq(a: &String, b: &String) -> bool
+  retval eq(a.data, a.len, b.data, b.len)
+end
+
 proc cstr_len(str: &u8) -> u32
   let len = 0 as u32
   while str[len]
