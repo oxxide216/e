@@ -443,7 +443,9 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
         Var *src = varss->items[i].items + instr->as.copy_from_ref.src_index;
 
         ValueKind src_target_kind = e_type_kind_to_evm_value_kind(src->type.ptr_target->kind);
+        u32 src_target_size = get_type_size(src->type.ptr_target);
         fwrite(&src_target_kind, 1, 1, stream);
+        fwrite(&src_target_size, sizeof(src_target_size), 1, stream);
 
         bool deref = src->type.kind == ETypeKindPtr || src->type.is_implicit_ptr;
         fwrite(&deref, 1, 1, stream);
@@ -569,7 +571,9 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
           fwrite(&offset, sizeof(offset), 1, stream);
 
           ValueKind src_target_kind = e_type_kind_to_evm_value_kind(field_type.kind);
+          u32 src_target_size = get_type_size(&field_type);
           fwrite(&src_target_kind, 1, 1, stream);
+          fwrite(&src_target_size, sizeof(src_target_size), 1, stream);
 
           type_free(&field_type);
         } else if (src_type->kind == ETypeKindUnion) {
@@ -584,7 +588,9 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
 
           EType *type = &_union->fields.items[index].type;
           ValueKind src_target_kind = e_type_kind_to_evm_value_kind(type->kind);
+          u32 src_target_size = get_type_size(type);
           fwrite(&src_target_kind, 1, 1, stream);
+          fwrite(&src_target_size, sizeof(src_target_size), 1, stream);
         }
 
         bool deref = src->type.kind == ETypeKindStr ||
@@ -642,7 +648,9 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
           i32 offset = instr->as.copy_from_offset.src_offset;
           fwrite(&offset, sizeof(offset), 1, stream);
           ValueKind src_target_kind = ValueKindUnsigned;
+          u32 src_target_size = 4;
           fwrite(&src_target_kind, 1, 1, stream);
+          fwrite(&src_target_size, sizeof(src_target_size), 1, stream);
         } else if (src_type->kind == ETypeKindTuple) {
           StructSizeCalc ssc = ssc_make(arch);
 
@@ -653,16 +661,20 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
           fwrite(&offset, sizeof(offset), 1, stream);
 
           ValueKind src_target_kind = ValueKindUnsigned;
+          u32 src_target_size = 0;
           if (src_type->kind == ETypeKindStruct) {
             EStruct *_struct = src_type->_struct;
             EField *field = _struct->fields.items + instr->as.copy_from_offset.src_offset;
             src_target_kind = e_type_kind_to_evm_value_kind(field->type.kind);
+            src_target_size = get_type_size(&field->type);
           } else if (src_type->kind == ETypeKindTuple) {
             EType *field_type = src_type->tuple_types.items + instr->as.copy_from_offset.src_offset;
             src_target_kind = e_type_kind_to_evm_value_kind(field_type->kind);
+            src_target_size = get_type_size(field_type);
           }
 
           fwrite(&src_target_kind, 1, 1, stream);
+          fwrite(&src_target_size, sizeof(src_target_size), 1, stream);
         }
 
         bool deref = instr->as.copy_from_offset.deref ||
@@ -709,7 +721,9 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
 
         Var *dest = varss->items[i].items + instr->as.copy_from_static.dest_index;
         ValueKind src_target_kind = e_type_kind_to_evm_value_kind(dest->type.kind);
+        u32 src_target_size = get_type_size(&dest->type);
         fwrite(&src_target_kind, 1, 1, stream);
+        fwrite(&src_target_size, sizeof(src_target_size), 1, stream);
 
         bool deref = true;
         fwrite(&deref, 1, 1, stream);

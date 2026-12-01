@@ -140,6 +140,11 @@ void opt_copy_prop(Instrs *instrs, VarLocs *locs) {
         instr->kind == InstrKindCopyToRefFixed)
       props.len = 0;
 
+    if (instr->kind == InstrKindRef)
+      for (u32 j = props.len; j > 0; --j)
+        if (props.items[j - 1].dest == instr->as.ref.src_index)
+          DA_REMOVE_AT(props, j - 1);
+
     if (instr->kind != InstrKindRef &&
         (instr->kind != InstrKindCopyFromRef ||
          !instr->as.copy_from_ref.take_ref) &&
@@ -197,6 +202,11 @@ void opt_const_prop(Instrs *instrs, VarLocs *locs) {
         instr->kind == InstrKindCopyToRef ||
         instr->kind == InstrKindCopyToRefFixed)
       props.len = 0;
+
+    if (instr->kind == InstrKindRef)
+      for (u32 j = props.len; j > 0; --j)
+        if (props.items[j - 1].dest == instr->as.ref.src_index)
+          DA_REMOVE_AT(props, j - 1);
 
     if (instr->kind != InstrKindJumpIfNot &&
         instr->kind != InstrKindRef) {

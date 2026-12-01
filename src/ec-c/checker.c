@@ -119,9 +119,9 @@ static bool is_int(EType *type) {
 static bool can_do_bin_op(EBinOpKind kind, EType *a, EType *b) {
   if (kind == EBinOpKindAdd || kind == EBinOpKindSub) {
     if ((is_int(a) && is_int(b) && a->kind == b->kind) ||
-        (a->kind == ETypeKindPtr && (type_eq(a, b) || is_int(b))))
+        (a->kind == ETypeKindPtr && (type_eq(a, b) || b->kind == ETypeKindU64)))
       return true;
-  } if (kind == EBinOpKindAnd || kind == EBinOpKindOr || kind ==EBinOpKindXor) {
+  } if (kind == EBinOpKindAnd || kind == EBinOpKindOr || kind == EBinOpKindXor) {
     if ((is_int(a) && is_int(b) && a->kind == b->kind) ||
         (a->kind == ETypeKindBool && b->kind == ETypeKindBool))
       return true;
@@ -426,7 +426,9 @@ static void generate_drop_for_struct(EIr *ir, Varss *varss,
     };
     EType *arg_type_ptr = &arg_type;
     ETypeRefs arg_types = { &arg_type_ptr, 1, 1 };
-    if (get_proc(ir, STR_LIT("drop"), &arg_types, true, false, NULL, NULL)) {
+    EIr *drop_ir = ir;
+    EProc *drop = get_proc(ir, STR_LIT("drop"), &arg_types, true, false, &drop_ir, NULL);
+    if (drop) {
       EInstr alloc = {
         EInstrKindAlloc,
         { .alloc = { {}, vars.len } },
@@ -459,8 +461,8 @@ static void generate_drop_for_struct(EIr *ir, Varss *varss,
         {
           .call = {
             STR_LIT("drop"),
-            NULL,
-            0,
+            drop_ir,
+            drop - drop_ir->procs.items,
             {},
             arg_indices,
           },
@@ -469,20 +471,9 @@ static void generate_drop_for_struct(EIr *ir, Varss *varss,
       };
       DA_APPEND(instrs, call);
 
-      EType type = {
-        ETypeKindPtr,
-        {
-          .ptr_target = &_struct->fields.items[j - 1].type,
-        },
-        {},
-        NULL,
-        0,
-        false,
-      };
-
       Var var = {
         {},
-        type_clone(&type),
+        { ETypeKindUnit },
         false,
         {},
         0,
@@ -568,8 +559,8 @@ static bool generate_drops_for_structs(EIr *ir, Varss *varss,
           {
             .call = {
               STR_LIT("?drop"),
-              NULL,
-              0,
+              ir,
+              ir->procs.len,
               {},
               arg_indices,
             },
@@ -673,8 +664,8 @@ static void generate_drop_for_tuple(EIr *ir, Varss *varss, EType *type) {
         {
           .call = {
             STR_LIT("drop"),
-            NULL,
-            0,
+            ir,
+            ir->procs.len,
             {},
             arg_indices,
           },
@@ -1451,6 +1442,8 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
 
       instr->as.call.callee_ir = ir;
 
+      bool removed = false;
+
       if (is_drop) {
         bool repeat = true;
         while (repeat) {
@@ -1463,8 +1456,6 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
         }
 
         proc = ir->procs.items + index;
-
-        bool removed = false;
 
         Varss *callee_varss;
         callee = get_proc(ir, instr->as.call.name, &arg_types,
@@ -1558,7 +1549,7 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
         }
       }
 
-      if (callee)
+      if (callee && !removed)
         instr->as.call.callee_index =
           callee - instr->as.call.callee_ir->procs.items;
 
@@ -2150,7 +2141,8 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
         CHECK_MEMBER(src_type, FIELD_INDEX(_struct, field),
                      instr->as.copy_from_field.src_field_name);
 
-        if (field_type.kind == ETypeKindPtr &&
+        if ((field_type.kind == ETypeKindPtr ||
+             field_type.kind == ETypeKindStr) &&
             instr->as.copy_from_field.take_ref &&
             !instr->as.copy_from_field.is_ref_explicit)
           instr->as.copy_from_field.take_ref = false;
@@ -2463,7 +2455,8 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
           goto fail;
         }
 
-        if (field->type.kind == ETypeKindPtr &&
+        if ((field->type.kind == ETypeKindPtr ||
+             field->type.kind == ETypeKindStr) &&
             instr->as.copy_from_field.take_ref &&
             !instr->as.copy_from_field.is_ref_explicit)
           instr->as.copy_from_field.take_ref = false;
@@ -2627,7 +2620,8 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
       EType *type = src_type->tuple_types.items +
                     instr->as.copy_from_offset.src_offset;
 
-      if (type->kind == ETypeKindPtr &&
+      if ((type->kind == ETypeKindPtr ||
+           type->kind == ETypeKindStr) &&
           instr->as.copy_from_offset.take_ref &&
           !instr->as.copy_from_offset.is_ref_explicit)
         instr->as.copy_from_offset.take_ref = false;

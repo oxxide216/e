@@ -170,6 +170,8 @@ static bool decode_instr_impl(Decoder *decoder, Instr *instr) {
     decode_buffer(decoder, &src_target_kind, 1);
     instr->as.copy_from_ref.src_target_kind = src_target_kind;
 
+    decode_buffer(decoder, &instr->as.copy_from_ref.src_target_size, sizeof(instr->as.copy_from_ref.src_target_size));
+
     u8 deref;
     decode_buffer(decoder, &deref, 1);
     instr->as.copy_from_ref.deref = deref;
@@ -232,6 +234,8 @@ static bool decode_instr_impl(Decoder *decoder, Instr *instr) {
     u8 src_target_kind;
     decode_buffer(decoder, &src_target_kind, 1);
     instr->as.copy_from_ref_fixed.src_target_kind = src_target_kind;
+
+    decode_buffer(decoder, &instr->as.copy_from_ref_fixed.src_target_size, sizeof(instr->as.copy_from_ref_fixed.src_target_size));
 
     u8 deref;
     decode_buffer(decoder, &deref, 1);

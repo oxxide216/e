@@ -379,7 +379,9 @@ static void write_basic_op(FILE *stream, VarLocs *locs, u32 dest_index,
                            u32 src0_index, u32 src1_index, char *op) {
   locs->items[dest_index].kind = locs->items[src0_index].kind;
 
-  if (locs->items[dest_index].value !=
+  if (locs->items[dest_index].is_arg !=
+      locs->items[src0_index].is_arg ||
+      locs->items[dest_index].value !=
       locs->items[src0_index].value) {
     if (locs->items[dest_index].value < 0)
       ensure_in_reg(stream, locs->items + src0_index, 0, false);
@@ -1198,7 +1200,8 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
         write_loc(stream, locs->items + instr->as.copy_from_ref.src_offset_index);
         write_cstr(stream, "\n");
         fprintf(stream, "  mov "STR_FMT",%u\n",
-                STR_ARG(get_temp_regs(index_size)[0]), dest_loc->size);
+                STR_ARG(get_temp_regs(index_size)[0]),
+                instr->as.copy_from_ref.src_target_size);
         fprintf(stream, "  mul "STR_FMT"\n", STR_ARG(get_temp_regs(index_size)[0]));
       }
     }
@@ -1214,7 +1217,7 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
       write_loc_ensure_in_reg(stream, dest_loc, 0);
       write_cstr(stream, ",");
       if (!instr->as.copy_from_ref.take_ref)
-        write_str(stream, get_mem_prefix(dest_loc->size));
+        write_str(stream, get_mem_prefix(instr->as.copy_from_ref.src_target_size));
       write_cstr(stream, "[");
       if (*data_uninit_opt) {
         if (instr[-1].kind == InstrKindStoreData)
@@ -1228,7 +1231,7 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
         write_cstr(stream, "+");
         if (is_valid_index_mul(dest_loc->size)) {
           write_loc_of_size_ensure_in_reg(stream, locs->items + instr->as.copy_from_ref.src_offset_index, 8, 2);
-          fprintf(stream, "*%u", dest_loc->size);
+          fprintf(stream, "*%u", instr->as.copy_from_ref.src_target_size);
         } else {
           write_str(stream, get_temp_regs(8)[2]);
         }
@@ -1261,7 +1264,7 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
         write_cstr(stream, "+");
         if (is_valid_index_mul(dest_loc->size)) {
           write_loc_of_size_ensure_in_reg(stream, locs->items + instr->as.copy_from_ref.src_offset_index, 8, 2);
-          fprintf(stream, "*%u", dest_loc->size);
+          fprintf(stream, "*%u", instr->as.copy_from_ref.src_target_size);
         } else {
           write_str(stream, get_temp_regs(8)[2]);
         }
@@ -1269,10 +1272,10 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
       write_cstr(stream, "]\n");
 
       u32 size = 0;
-      while (size < dest_loc->size) {
+      while (size < instr->as.copy_from_ref.src_target_size) {
         u32 part_size = 8;
-        if (size + part_size > dest_loc->size)
-          part_size = dest_loc->size - size;
+        if (size + part_size > instr->as.copy_from_ref.src_target_size)
+          part_size = instr->as.copy_from_ref.src_target_size - size;
 
         fprintf(stream, "  mov "STR_FMT",["STR_FMT"+%u]\n",
                 STR_ARG(get_temp_regs(part_size)[1]),
@@ -1373,7 +1376,7 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
           write_cstr(stream, "  movsx ");
         else if (dest_size == 8 && src_size == 4)
           write_cstr(stream, "  movsxd ");
-        } else {
+      } else {
         if (dest_size == 2 && src_size == 1)
           write_cstr(stream, "  movzx ");
         else if (dest_size == 4 && src_size == 1)
@@ -1398,7 +1401,7 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
       if (!needs_convertation ||
           (dest_size == 8 &&
            src_size == 4 &&
-           instr->as.convert.dest_kind == ValueKindUnsigned))
+           src_kind == ValueKindUnsigned))
         write_loc_of_size_ensure_in_reg(stream, locs->items + instr->as.convert.dest_index, src_size, 0);
       else
         write_loc_ensure_in_reg(stream, locs->items + instr->as.convert.dest_index, 0);
@@ -1433,7 +1436,8 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
         ensure_in_reg(stream, src_loc, 1, false);
 
         write_cstr(stream, "  mov ");
-        write_str(stream, get_mem_prefix(src_loc->size));
+        if (!instr->as.copy_from_ref.take_ref)
+          write_str(stream, get_mem_prefix(src_loc->size));
         write_cstr(stream, "[");
         if (*data_uninit_opt) {
           if (instr[-1].kind == InstrKindStoreData)
@@ -1522,7 +1526,7 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
         write_loc_ensure_in_reg(stream, dest_loc, 0);
         write_cstr(stream, ",");
         if (!instr->as.copy_from_ref_fixed.take_ref)
-          write_str(stream, get_mem_prefix(dest_loc->size));
+          write_str(stream, get_mem_prefix(instr->as.copy_from_ref_fixed.src_target_size));
         write_cstr(stream, "[");
         if (*data_uninit_opt) {
           if (instr[-1].kind == InstrKindStoreData)
@@ -1579,10 +1583,10 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
       }
     } else {
       u32 size = 0;
-      while (size < dest_loc->size) {
+      while (size < instr->as.copy_from_ref_fixed.src_target_size) {
         u32 part_size = 8;
-        if (size + part_size > dest_loc->size)
-          part_size = dest_loc->size - size;
+        if (size + part_size > instr->as.copy_from_ref_fixed.src_target_size)
+          part_size = instr->as.copy_from_ref_fixed.src_target_size - size;
 
         fprintf(stream, "  mov "STR_FMT",", STR_ARG(get_temp_regs(part_size)[0]));
         if (*data_uninit_opt) {
@@ -1725,11 +1729,11 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
     }
 
     u32 return_size_args_offset = proc->return_size > 16;
-    u32 return_size_vars_offset =
+    /*u32 return_size_vars_offset =
       return_size_args_offset &&
-      (has_nested_call || instrs_clutter_second_return_reg);
+      (has_nested_call || instrs_clutter_second_return_reg);*/
 
-    u32 target_cap = proc->args.len + return_size_vars_offset;
+    u32 target_cap = proc->args.len;
     if (locs.cap < target_cap) {
       u32 new_cap = locs.cap;
       if (new_cap < target_cap)
@@ -1774,11 +1778,13 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
         has_stack_args = true;
       }
 
-      bool is_arg = !has_nested_call || j >= ARRAY_LEN(arg_regs8);
-      bool is_stack_only = !is_arg && size > 8;
+      bool is_arg =
+        !has_nested_call ||
+        (size > 8 && size != 16) ||
+        args_space.regs >= ARRAY_LEN(arg_regs8);
       VarLoc loc = {
-        value, proc->args.items[j].kind, size,
-        0, 0, 0, is_stack_only, is_arg, false, 0, false,
+        value, proc->args.items[j].kind, size <= 8 ? 8 : size,
+        0, 0, 0, false, is_arg, false, 0, false,
       };
       locs.items[j] = loc;
     }
@@ -1794,6 +1800,9 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
                                                Arch_X86_64);
     u32 total_space_used = DEFAULT_STACK_SIZE + space_used.regs * 8 +
                                                 space_used.stack_size;
+
+    for (u32 j = 0; j < proc->args.len; ++j)
+      locs.items[j].size = proc->args.items[j].size;
 
     if (debug)
       proc_print(proc, &locs);
@@ -1826,18 +1835,18 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
     write_cstr(stream, ".begin:\n");
 
     if (has_nested_call || instrs_clutter_second_return_reg) {
-      u32 arg_reg = return_size_args_offset;
+      u32 arg_reg = 0;
 
-      if (return_size_vars_offset) {
+      if (return_size_args_offset) {
         write_cstr(stream, "  mov ");
         write_loc_of_size(stream, locs.items, 8);
         write_cstr(stream, ",");
-        write_str(stream, arg_regs8[arg_reg++]);
+        write_str(stream, arg_regs8[arg_reg]);
         write_cstr(stream, "\n");
       }
 
       for (u32 j = 0; j < proc->args.len; ++j) {
-        VarLoc *loc = locs.items + j + return_size_vars_offset;
+        VarLoc *loc = locs.items + j;
 
         if (loc->is_arg || loc->uses == 0) {
           arg_reg++;
