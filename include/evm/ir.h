@@ -137,6 +137,7 @@ typedef struct {
   u32       src_index;
   u32       src_offset_index;
   ValueKind src_target_kind;
+  u32       src_target_size;
   bool      deref; // Basically true for pointers and false for arrays
   bool      take_ref;
 } InstrCopyFromRef;
@@ -182,6 +183,7 @@ typedef struct {
   u32       src_index;
   i32       src_offset;
   ValueKind src_target_kind;
+  u32       src_target_size;
   bool      deref; // Basically true for pointers and false for structures
   bool      take_ref;
 } InstrCopyFromRefFixed;
