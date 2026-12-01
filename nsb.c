@@ -1172,8 +1172,6 @@ static Str get_header_full_path(Str path, Str includer, Str cflags) {
   if (file_exists_cstr(sb.items))
     return (Str) { sb.items, sb.len - 1 };
 
-  sb.len = 0;
-
   u32 i = 0;
   while (i < cflags.len) {
     if (cflags.ptr[i] == '-' && i + 1 < cflags.len && cflags.ptr[i + 1] == 'I') {
@@ -1186,6 +1184,8 @@ static Str get_header_full_path(Str path, Str includer, Str cflags) {
 
       while (i < cflags.len && !isspace(cflags.ptr[i]))
         ++i;
+
+      sb.len = 0;
 
       sb_append_str(&sb, (Str) { cflags.ptr + anchor, i - anchor });
       if (cflags.ptr[i - 1] != PATH_SEP)
