@@ -58,7 +58,8 @@ colonset=:=
 semi=;
 dot=.
 not=!
-backslash=\\
+gbegin=<:
+gend=:>
 tilde=~
 
 int=\-?0-9+

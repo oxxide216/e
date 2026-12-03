@@ -15,7 +15,7 @@ struct Process
   pid: s64,
   output_fd: s32,
   path: String,
-  output: Vec\u8/
+  output: Vec<:u8:>
 end
 
 enum Status
@@ -25,9 +25,9 @@ enum Status
 end
 
 struct Tester
-  compiling: Vec\Process/,
-  running: Vec\Process/,
-  statuses: Vec\Status/,
+  compiling: Vec<:Process:>,
+  running: Vec<:Process:>,
+  statuses: Vec<:Status:>,
   debug: bool,
 end
 
@@ -207,9 +207,9 @@ proc main() -> s64
   tests = (&_tests) as &Test
 
   let tester = Tester:
-    compiling = vec::vec\Process/(),
-    running = vec::vec\Process/(),
-    statuses = vec::vec\Status/(),
+    compiling = vec::vec<:Process:>(),
+    running = vec::vec<:Process:>(),
+    statuses = vec::vec<:Status:>(),
     debug = false,
   end
 
@@ -234,7 +234,7 @@ proc test(tester: &Tester, index: u32)
     pid = 0 as s64,
     output_fd = 0 as s32,
     path = str::concat("build/", test.name),
-    output = vec::vec\u8/(),
+    output = vec::vec<:u8:>(),
   end
 
   p.pid = unix::fork()
@@ -252,7 +252,7 @@ proc test(tester: &Tester, index: u32)
     end
   end
 
-  vec::push\Process/(&tester.compiling, p)
+  vec::push<:Process:>(&tester.compiling, p)
 end
 
 proc step(tester: &Tester) -> bool
@@ -300,9 +300,9 @@ proc step(tester: &Tester) -> bool
             pid = pid,
             output_fd = pipe_fds[0],
             path = tester.compiling.items[i].path,
-            output = vec::vec\u8/(),
+            output = vec::vec<:u8:>(),
           end
-          vec::push\Process/(&tester.running, p)
+          vec::push<:Process:>(&tester.running, p)
         end
       else
         if test.expect_compilation_failure
@@ -312,9 +312,9 @@ proc step(tester: &Tester) -> bool
           io::println("[INFO] Unexpected compilation failure")
         end
       end
-      vec::remove\Process/(&tester.compiling, i)
+      vec::remove<:Process:>(&tester.compiling, i)
     elif pid < 0
-      vec::remove\Process/(&tester.compiling, i)
+      vec::remove<:Process:>(&tester.compiling, i)
     else
       i = i + 1 as u32
     end
@@ -327,7 +327,7 @@ proc step(tester: &Tester) -> bool
     while len > 0
       let j = 0
       while j < len
-        vec::push\u8/(&tester.running.items[i].output, buffer[j])
+        vec::push<:u8:>(&tester.running.items[i].output, buffer[j])
         j = j + 1
       end
       len = unix::read(tester.running.items[i].output_fd as s64, &buffer[0], 1024 as u64)
@@ -361,9 +361,9 @@ proc step(tester: &Tester) -> bool
         end
       end
 
-      vec::remove\Process/(&tester.running, i)
+      vec::remove<:Process:>(&tester.running, i)
     elif pid < 0
-      vec::remove\Process/(&tester.running, i)
+      vec::remove<:Process:>(&tester.running, i)
     else
       i = i + 1 as u32
     end
@@ -375,7 +375,7 @@ end
 
 proc set_status(tester: &Tester, index: u32, status: Status)
   while tester.statuses.count <= index
-    vec::push\Status/(&tester.statuses, Status~None)
+    vec::push<:Status:>(&tester.statuses, Status~None)
   end
 
   tester.statuses.items[index as u64] = status

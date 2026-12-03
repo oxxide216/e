@@ -117,29 +117,29 @@ proc println(num: u64)
   print("\n")
 end
 
-proc read_file(path: &u8) -> Option\String/
+proc read_file(path: &u8) -> Option<:String:>
   let fs = unix::FileStat: end
   if unix::stat(path, &fs) < 0
-    retval none\String/()
+    retval none<:String:>()
   end
 
   let fd = unix::open(path, O_RDONLY as s32, 0 as s32)
   if fd < 0
-    retval none\String/()
+    retval none<:String:>()
   end
 
   let result = mem::alloc(fs.st_size as u64 + 1 as u64)
   if result == null
-    retval none\String/()
+    retval none<:String:>()
   end
 
   unix::read(fd, result, fs.st_size as u64)
   result[fs.st_size as u64] = 0 as u8
   unix::close(fd)
 
-  retval some\String/(string(result, fs.st_size as u32))
+  retval some<:String:>(string(result, fs.st_size as u32))
 end
 
-proc read_file(path: str) -> Option\String/
+proc read_file(path: str) -> Option<:String:>
   retval read_file(path.ptr)
 end

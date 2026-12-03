@@ -257,19 +257,19 @@ static void parser_parse_type_impl(Parser *parser) {
 
     if (type.kind == ETypeKindStruct &&
         parser_peek_token(parser, &token) != TokenStatusEOF &&
-        token.id == TT_BACKSLASH) {
+        token.id == TT_GBEGIN) {
       parser_next_token(parser, NULL);
       while (parser_peek_token(parser, &token) != TokenStatusEOF &&
-             token.id != TT_SLASH) {
+             token.id != TT_GEND) {
         parser_parse_type(parser);
 
         DA_APPEND(type.generics, parser->last_type);
 
         if (parser_peek_token(parser, &token) != TokenStatusEOF &&
-            token.id != TT_SLASH)
-          parser_expect_token(parser, MASK(TT_COMMA) | MASK(TT_SLASH), "`,` or `/`");
+            token.id != TT_GEND)
+          parser_expect_token(parser, MASK(TT_COMMA) | MASK(TT_GEND), "`,` or `:>`");
       }
-      parser_expect_token(parser, MASK(TT_SLASH), "`/`");
+      parser_expect_token(parser, MASK(TT_GEND), "`:>`");
     }
 
     parser->last_type = type;
@@ -1198,25 +1198,25 @@ static void parser_parse_primary_expr_impl(Parser *parser, Str dest_name,
       ETypes generics = {0};
 
       if (parser_peek_token(parser, &token) != TokenStatusEOF &&
-          token.id == TT_BACKSLASH) {
+          token.id == TT_GBEGIN) {
         parser_next_token(parser, NULL);
 
         Token temp_token;
         while (parser_peek_token(parser, &temp_token) != TokenStatusEOF &&
-               temp_token.id != TT_SLASH) {
+               temp_token.id != TT_GEND) {
           parser_parse_type(parser);
 
           DA_APPEND(generics, parser->last_type);
 
           if (parser_peek_token(parser, &temp_token) == TokenStatusEOF ||
-              temp_token.id != TT_SLASH)
+              temp_token.id != TT_GEND)
             parser_expect_token(parser,
                                 MASK(TT_COMMA) |
-                                MASK(TT_SLASH),
-                                "`,` or `/`");
+                                MASK(TT_GEND),
+                                "`,` or `:>`");
         }
 
-        parser_expect_token(parser, MASK(TT_SLASH), "`/`");
+        parser_expect_token(parser, MASK(TT_GEND), "`:>`");
         parser_peek_token(parser, &token);
         parser_expect_token(parser, MASK(TT_OPAREN) | MASK(TT_COLON), "`(` or `:`");
 
@@ -1229,25 +1229,25 @@ static void parser_parse_primary_expr_impl(Parser *parser, Str dest_name,
         name_token.lexeme = parser->moduled_ident;
 
         if (parser_peek_token(parser, &token) != TokenStatusEOF &&
-            token.id == TT_BACKSLASH) {
+            token.id == TT_GBEGIN) {
           parser_next_token(parser, NULL);
 
           Token temp_token;
           while (parser_peek_token(parser, &temp_token) != TokenStatusEOF &&
-                 temp_token.id != TT_SLASH) {
+                 temp_token.id != TT_GEND) {
             parser_parse_type(parser);
 
             DA_APPEND(generics, parser->last_type);
 
             if (parser_peek_token(parser, &temp_token) == TokenStatusEOF ||
-                temp_token.id != TT_SLASH)
+                temp_token.id != TT_GEND)
               parser_expect_token(parser,
                                   MASK(TT_COMMA) |
-                                  MASK(TT_SLASH),
-                                  "`,` or `/`");
+                                  MASK(TT_GEND),
+                                  "`,` or `:>`");
           }
 
-          parser_expect_token(parser, MASK(TT_SLASH), "`/`");
+          parser_expect_token(parser, MASK(TT_GEND), "`:>`");
           parser_peek_token(parser, &token);
           parser_expect_token(parser, MASK(TT_OPAREN) | MASK(TT_COLON), "`(` or `:`");
 
@@ -2316,13 +2316,13 @@ static void parser_parse_stmt_impl(Parser *parser) {
       name_token.lexeme = parser->moduled_ident;
 
       parser_peek_token(parser, &token);
-      parser_expect_token(parser, MASK(TT_OPAREN) | MASK(TT_BACKSLASH), "`(` or `\\`");
+      parser_expect_token(parser, MASK(TT_OPAREN) | MASK(TT_GBEGIN), "`(` or `<:`");
     } else {
       parser_expect_token(parser,
                           MASK(TT_SET) | MASK(TT_COLONSET) |
-                          MASK(TT_OPAREN) | MASK(TT_BACKSLASH) |
+                          MASK(TT_OPAREN) | MASK(TT_GBEGIN) |
                           MASK(TT_OBRACE) | MASK(TT_DOT),
-                          "`=`, `:=`, `(`, `\\`, `[` or `.`");
+                          "`=`, `:=`, `(`, `<:`, `[` or `.`");
     }
 
     if (token.id == TT_SET) {
@@ -2369,26 +2369,26 @@ static void parser_parse_stmt_impl(Parser *parser) {
           temp_index,
         },
       );
-    } else if (token.id == TT_OPAREN || token.id == TT_BACKSLASH) {
+    } else if (token.id == TT_OPAREN || token.id == TT_GBEGIN) {
       ETypes generics = {0};
 
-      if (token.id == TT_BACKSLASH) {
+      if (token.id == TT_GBEGIN) {
         Token temp_token;
         while (parser_peek_token(parser, &temp_token) != TokenStatusEOF &&
-               temp_token.id != TT_SLASH) {
+               temp_token.id != TT_GEND) {
           parser_parse_type(parser);
 
           DA_APPEND(generics, parser->last_type);
 
           if (parser_peek_token(parser, &temp_token) == TokenStatusEOF ||
-              temp_token.id != TT_SLASH)
+              temp_token.id != TT_GEND)
             parser_expect_token(parser,
                                 MASK(TT_COMMA) |
-                                MASK(TT_SLASH),
-                                "`,` or `/`");
+                                MASK(TT_GEND),
+                                "`,` or `:>`");
         }
 
-        parser_expect_token(parser, MASK(TT_SLASH), "`/`");
+        parser_expect_token(parser, MASK(TT_GEND), "`:>`");
         parser_expect_token(parser, MASK(TT_OPAREN), "`(`");
       }
 
@@ -2942,20 +2942,20 @@ static void parser_parse_proc_impl(Parser *parser) {
   ENames generics = {0};
 
   if (parser_peek_token(parser, &token) != TokenStatusEOF &&
-      token.id == TT_BACKSLASH) {
+      token.id == TT_GBEGIN) {
     parser_next_token(parser, NULL);
     while (parser_peek_token(parser, &token) != TokenStatusEOF &&
-           token.id != TT_SLASH) {
+           token.id != TT_GEND) {
       parser_peek_token(parser, &token);
       parser_expect_token(parser, MASK(TT_IDENT), "identifier");
 
       DA_APPEND(generics, token.lexeme);
 
       if (parser_peek_token(parser, &token) != TokenStatusEOF &&
-          token.id != TT_SLASH)
-        parser_expect_token(parser, MASK(TT_COMMA) | MASK(TT_SLASH), "`,` or `/`");
+          token.id != TT_GEND)
+        parser_expect_token(parser, MASK(TT_COMMA) | MASK(TT_GEND), "`,` or `:>`");
     }
-    parser_expect_token(parser, MASK(TT_SLASH), "`/`");
+    parser_expect_token(parser, MASK(TT_GEND), "`:>`");
   }
 
   emit_proc(&parser->ir->procs, name_token.lexeme, generics, name_token);
@@ -3024,23 +3024,23 @@ static void parser_parse_struct_or_union_impl(Parser *parser, bool is_union) {
 
   if (!is_union &&
       parser_peek_token(parser, &token) != TokenStatusEOF &&
-      token.id == TT_BACKSLASH) {
+      token.id == TT_GBEGIN) {
     parser_next_token(parser, NULL);
     while (parser_peek_token(parser, &token) != TokenStatusEOF &&
-           token.id != TT_SLASH) {
+           token.id != TT_GEND) {
       parser_peek_token(parser, &token);
       parser_expect_token(parser, MASK(TT_IDENT), "identifier");
 
       DA_APPEND(generics, token.lexeme);
 
       if (parser_peek_token(parser, &token) == TokenStatusEOF ||
-          token.id != TT_SLASH)
+          token.id != TT_GEND)
         parser_expect_token(parser,
                             MASK(TT_COMMA) |
-                            MASK(TT_SLASH),
-                            "`,` or `/`");
+                            MASK(TT_GEND),
+                            "`,` or `:>`");
     }
-    parser_expect_token(parser, MASK(TT_SLASH), "`/`");
+    parser_expect_token(parser, MASK(TT_GEND), "`/`");
   }
 
   if (is_union)
