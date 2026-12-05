@@ -213,7 +213,7 @@ bool esm_assemble_elf_x86_64(FILE *stream, char *file_path, EsmIr *ir) {
 
         if (!mapping ||
             !mapping->gen(stream, entry->as.instr.args)) {
-          ERROR("%s:%u: invalid combination of mnemonic and operands\n", file_path, entry->row);
+          PERROR("%s:%u: ", "invalid combination of mnemonic and operands\n", file_path, entry->row);
           return false;
         }
       } break;

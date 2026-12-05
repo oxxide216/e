@@ -1290,7 +1290,7 @@ bool str_to_esm_ir(Str str, char *file_path, EsmIr *ir) {
         section_kind = EsmSectionKindData;
         str_chop(&str, STR_LIT("section '.data'").len);
       } else {
-        ERROR("%s:%u: invalid `section` directive\n", file_path, row);
+        PERROR("%s:%u: ", "invalid `section` directive\n", file_path, row);
         return false;
       }
 
@@ -1341,8 +1341,8 @@ bool str_to_esm_ir(Str str, char *file_path, EsmIr *ir) {
 
       EsmInstr instr = {0};
       if (!mnemonic_to_instr_kind(mnemonic, &instr.kind)) {
-        ERROR("%s:%u: invalid mnemonic: "STR_FMT"\n",
-              file_path, row, STR_ARG(mnemonic));
+        PERROR("%s:%u: ", "invalid mnemonic: "STR_FMT"\n",
+               file_path, row, STR_ARG(mnemonic));
         return false;
       }
 
@@ -1356,8 +1356,8 @@ bool str_to_esm_ir(Str str, char *file_path, EsmIr *ir) {
         }
         str_trim_left(&instruction_str);
         if (!str_to_instr_arg(arg_str, instr.args + i)) {
-          ERROR("%s:%u: invalid instruction argument: "STR_FMT"\n",
-                file_path, row, STR_ARG(arg_str));
+          PERROR("%s:%u: ", "invalid instruction argument: "STR_FMT"\n",
+                 file_path, row, STR_ARG(arg_str));
           return false;
         }
         ++instr.args_len;
