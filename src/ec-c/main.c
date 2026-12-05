@@ -13,7 +13,7 @@
 #include "evm/ir.h"
 
 #define EVM_PREFIX  "./evm -o "
-#define FASM_PREFIX "fasm "
+#define YASM_PREFIX "yasm -felf64 -o "
 #define LD_PREFIX   "ld -o "
 
 typedef struct {
@@ -247,10 +247,10 @@ static bool compile_object_file(StringBuilder *sb,
 
   sb->len = 0;
 
-  sb_push(sb, FASM_PREFIX);
-  sb_push(sb, asm_path);
-  sb_push_char(sb, ' ');
+  sb_push(sb, YASM_PREFIX);
   sb_push(sb, obj_path);
+  sb_push_char(sb, ' ');
+  sb_push(sb, asm_path);
   sb_push_char(sb, '\0');
 
   if (system(sb->buffer) != 0)

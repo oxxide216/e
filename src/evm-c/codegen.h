@@ -50,6 +50,6 @@ void      add_var_locs(VarLocs *locs, Proc *proc);
 SpaceUsed var_locs_set_values(VarLocs *locs, u32 scratch_regs_len, Arch arch);
 void      promote_lifetimes_of_pre_loop_vars_to_ends_of_loops(Proc *proc, VarLocs *locs);
 
-void write_ir_as_asm_fasm_x86_64(FILE *stream, Ir *ir, bool debug);
+void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug);
 
 #endif // CODEGEN_H
