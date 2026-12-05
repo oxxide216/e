@@ -14,13 +14,15 @@
 
 #ifdef NDEBUG
 #define EVM_PREFIX  "evm -o "
+#define YASM_PREFIX "yasm -felf64 -o "
 #define ESM_PREFIX  "esm -o "
+#define LD_PREFIX   "ld -T /usr/share/ec/link.ld -o "
 #else
 #define EVM_PREFIX  "./evm -o "
-#define ESM_PREFIX  "./esm -o "
-#endif
 #define YASM_PREFIX "yasm -felf64 -o "
-#define LD_PREFIX   "ld -o "
+#define ESM_PREFIX  "./esm -o "
+#define LD_PREFIX   "ld -T scripts/link.ld -o "
+#endif
 
 typedef struct {
   char *input_path;
