@@ -188,13 +188,9 @@ static void sb_push_type_hash(StringBuilder *sb, EType *type) {
     sb_push_type_hash(sb, type->array_element);
   } else if (type->kind == ETypeKindStruct) {
     sb_push_u64(sb, str_hash(type->_struct->name));
-    for (u32 i = 0; i < type->_struct->fields.len; ++i) {
-      EType field_type =
-        type_replace_generics(&type->_struct->fields.items[i].type,
-                              &type->_struct->generics, &type->generics);
-      sb_push_type_hash(sb, &field_type);
-      type_free(&field_type);
-    }
+    sb_push_u64(sb, type->generics.len);
+    for (u32 i = 0; i < type->generics.len; ++i)
+      sb_push_type_hash(sb, type->generics.items + i);
   } else if (type->kind == ETypeKindTuple) {
     sb_push_u32(sb, type->tuple_types.len);
     for (u32 i = 0; i < type->tuple_types.len; ++i)

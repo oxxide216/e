@@ -910,7 +910,7 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
       write_cstr(stream, "  jmp .begin\n");
     } else {
       if (index == (u32) -1) {
-        fprintf(stream, "  call $"STR_FMT"\n", STR_ARG(name));
+        fprintf(stream, "  call _"STR_FMT"\n", STR_ARG(name));
       } else {
         write_cstr(stream, "  call ");
         write_loc(stream, locs->items + index);
@@ -1692,7 +1692,7 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
   }
 }
 
-void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
+void write_ir_as_asm_fasm_x86_64(FILE *stream, Ir *ir, bool debug) {
   bool has_main = false;
 
   for (u32 i = 0; i < ir->procs.len; ++i) {
@@ -1702,13 +1702,14 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
     }
   }
 
+  write_cstr(stream, "format ELF64\n");
   write_cstr(stream, "section '.text'\n");
   if (has_main) {
-    write_cstr(stream, "global _start\n");
+    write_cstr(stream, "public _start\n");
     write_cstr(stream, "_start:\n");
     write_cstr(stream, "  lea rsi,[rsp+8]\n");
     write_cstr(stream, "  mov rdi,[rsp]\n");
-    write_cstr(stream, "  call $main\n");
+    write_cstr(stream, "  call _main\n");
     write_cstr(stream, "  mov rdi,rax\n");
     write_cstr(stream, "  mov rax,60\n");
     write_cstr(stream, "  syscall\n");
@@ -1807,10 +1808,11 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
     if (debug)
       proc_print(proc, &locs);
 
-    write_cstr(stream, "global $");
+    write_cstr(stream, "public _");
     write_str(stream, proc->name);
-    write_cstr(stream, "\n");
-    write_cstr(stream, "$");
+    write_cstr(stream, " as '");
+    write_str(stream, proc->name);
+    write_cstr(stream, "'\n_");
     write_str(stream, proc->name);
     write_cstr(stream, ":\n");
 
@@ -1942,7 +1944,9 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
     free(locs.items);
 
   for (u32 i = 0; i < ir->imports.len; ++i)
-    fprintf(stream, "extern $"STR_FMT"\n", STR_ARG(ir->imports.items[i]));
+    fprintf(stream, "extern '"STR_FMT"' as _"STR_FMT"\n",
+            STR_ARG(ir->imports.items[i]),
+            STR_ARG(ir->imports.items[i]));
 
   if (ir->data.len > 0)
     write_cstr(stream, "section '.data'\n");
@@ -1963,5 +1967,5 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
     write_cstr(stream, "section '.bss'\n");
 
   for (u32 i = 0; i < ir->uninits.len; ++i)
-    fprintf(stream, "uninit_%u: resb %u\n", i, ir->uninits.items[i].size);
+    fprintf(stream, "uninit_%u: rb %u\n", i, ir->uninits.items[i].size);
 }
