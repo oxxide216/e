@@ -12,7 +12,13 @@
 #include "eir-print.h"
 #include "evm/ir.h"
 
+#ifdef NDEBUG
+#define EVM_PREFIX  "evm -o "
+#define ESM_PREFIX  "esm -o "
+#else
 #define EVM_PREFIX  "./evm -o "
+#define ESM_PREFIX  "./esm -o "
+#endif
 #define YASM_PREFIX "yasm -felf64 -o "
 #define LD_PREFIX   "ld -o "
 
@@ -29,6 +35,7 @@ typedef struct {
   bool  run;
   bool  print_help;
   bool  debug;
+  bool  esm;
   Strs  include_paths;
 } Config;
 
@@ -43,6 +50,7 @@ static void print_usage(FILE *stream, char *program_name) {
   fprintf(stream, "       -I <search paths>         Specify included module search path\n");
   fprintf(stream, "       -r                        Immediately run compiled file\n");
   fprintf(stream, "       --debug                   Enable debug output (for compiler developers)\n");
+  fprintf(stream, "       --esm                     Enable experimental esm support\n");
 }
 
 static char *make_ir_path(char *input_path, bool add_prefix) {
@@ -147,6 +155,8 @@ static Config config_create(i32 argc, char **argv) {
       config.run = true;
     } else if (strcmp(argv[i], "--debug") == 0) {
       config.debug = true;
+    } else if (strcmp(argv[i], "--esm") == 0) {
+      config.esm = true;
     } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
       config.print_help = true;
     } else if (argv[i][0] == '-') {
@@ -220,7 +230,8 @@ static bool compile_object_file(StringBuilder *sb,
                                 EModulePath *path,
                                 bool include_deps,
                                 bool import_deps,
-                                bool debug) {
+                                bool debug,
+                                bool esm) {
   remove(ir_path);
   FILE *ir_file = fopen(ir_path, "wb");
   if (!ir_file) {
@@ -247,7 +258,10 @@ static bool compile_object_file(StringBuilder *sb,
 
   sb->len = 0;
 
-  sb_push(sb, YASM_PREFIX);
+  if (esm)
+    sb_push(sb, ESM_PREFIX);
+  else
+    sb_push(sb, YASM_PREFIX);
   sb_push(sb, obj_path);
   sb_push_char(sb, ' ');
   sb_push(sb, asm_path);
@@ -324,7 +338,7 @@ i32 main(i32 argc, char **argv) {
         EModulePath module_path = {0};
         if (!compile_object_file(&sb, ir_path.ptr, asm_path.ptr, obj_path.ptr,
                                  &ir, &varss, &module_path, false, true,
-                                 config.debug)) {
+                                 config.debug, config.esm)) {
           result = 1;
           goto end;
         }
@@ -357,7 +371,7 @@ i32 main(i32 argc, char **argv) {
         EModulePath module_path = {0};
         if (!compile_object_file(&sb, ir_path.ptr, asm_path.ptr, obj_path.ptr,
                                  &ir, &varss, &module_path, false, true,
-                                 config.debug)) {
+                                 config.debug, config.esm)) {
           result = 1;
           goto end;
         }
@@ -379,7 +393,7 @@ i32 main(i32 argc, char **argv) {
                                  included_deps.items[i].dep->ir,
                                  included_deps.items[i].dep->varss,
                                  &included_deps.items[i].dep->path,
-                                 false, true, config.debug)) {
+                                 false, true, config.debug, config.esm)) {
           result = 1;
           goto end;
         }
@@ -424,7 +438,7 @@ i32 main(i32 argc, char **argv) {
     if (!compile_object_file(&sb, config.ir_path, config.asm_path,
                              config.obj_path, &ir, &varss, &module_path,
                              !config.link_only, config.link_only,
-                             config.debug)) {
+                             config.debug, config.esm)) {
       result = 1;
       goto end;
     }
