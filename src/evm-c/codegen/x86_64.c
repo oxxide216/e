@@ -1729,9 +1729,6 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
     }
 
     u32 return_size_args_offset = proc->return_size > 16;
-    /*u32 return_size_vars_offset =
-      return_size_args_offset &&
-      (has_nested_call || instrs_clutter_second_return_reg);*/
 
     u32 target_cap = proc->args.len;
     if (locs.cap < target_cap) {
