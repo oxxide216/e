@@ -143,3 +143,7 @@ end
 proc read_file(path: str) -> Option<:String:>
   retval read_file(path.data)
 end
+
+proc read_file(path: String) -> Option<:String:>
+  retval read_file(path.data)
+end
