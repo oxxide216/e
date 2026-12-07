@@ -148,6 +148,10 @@ static bool can_cast(EType *src, EType *dest) {
          (src->kind == ETypeKindEnum && is_int(dest));
 }
 
+static bool can_autocast(EType *src, EType *dest) {
+  return is_int(src) && is_int(dest);
+}
+
 static void substitute_var_uses_with_its_src(EProc *proc, VarSubstitution *var_subst) {
   u32 var_index = var_subst->from;
   u32 src_index = var_subst->to;
@@ -403,6 +407,7 @@ static void generate_drop_for_struct(EIr *ir, Varss *varss,
     0,
     false,
     false,
+    false,
   };
   DA_APPEND(vars, var);
 
@@ -477,6 +482,7 @@ static void generate_drop_for_struct(EIr *ir, Varss *varss,
         false,
         {},
         0,
+        false,
         false,
         false,
       };
@@ -608,6 +614,7 @@ static void generate_drop_for_tuple(EIr *ir, Varss *varss, EType *type) {
     0,
     false,
     false,
+    false,
   };
   DA_APPEND(vars, var);
 
@@ -691,6 +698,7 @@ static void generate_drop_for_tuple(EIr *ir, Varss *varss, EType *type) {
         false,
         {},
         0,
+        false,
         false,
         false,
       };
@@ -836,6 +844,7 @@ static void push_const(EConst *_const, Vars *vars, EInstrs *instrs,
       0,
       false,
       false,
+      false,
     };
     *var0.type.ptr_target = type_clone(&_const->value.type);
     DA_APPEND(*vars, var0);
@@ -850,6 +859,7 @@ static void push_const(EConst *_const, Vars *vars, EInstrs *instrs,
       0,
       false,
       false,
+      true,
     };
     DA_APPEND(*vars, var1);
 
@@ -921,6 +931,7 @@ static void push_const(EConst *_const, Vars *vars, EInstrs *instrs,
       false,
       {},
       0,
+      false,
       false,
       false,
     };
@@ -1075,7 +1086,12 @@ static bool patch_statics(EIr *ir, EInstrs *instrs, Vars *vars) {
               0,
               false,
             },
-            false, {}, 0, false, false,
+            false,
+            {},
+            0,
+            false,
+            false,
+            false,
           };
           *var.type.ptr_target = type_clone(&static_var->type);
           DA_APPEND(*vars, var);
@@ -1260,6 +1276,58 @@ static EProc *handle_generic_callee(EIr *caller_ir, EIr *callee_ir,
   return callee_ir->procs.items + callee_ir->procs.len - 1;
 }
 
+static void try_autocast(EInstrs *instrs, Vars *vars, u32 *instr_index,
+                         EInstr **instr, u32 *var_index, EType *desired_type) {
+  if (!vars->items[*var_index].can_be_autocasted ||
+      type_eq(&vars->items[*var_index].type, desired_type) ||
+      !can_autocast(&vars->items[*var_index].type, desired_type))
+    return;
+
+  EInstr new_instr0 = {
+      EInstrKindAlloc,
+      {
+        .alloc = {
+          {},
+          vars->len,
+        },
+      },
+    {},
+  };
+  EInstr new_instr1 = {
+      EInstrKindCast,
+      {
+        .cast = {
+          {},
+          vars->len,
+          type_clone(desired_type),
+          {},
+          *var_index,
+        },
+      },
+    {},
+  };
+
+  Var new_var = {
+    {},
+    type_clone(desired_type),
+    false,
+    {},
+    0,
+    false,
+    false,
+    false,
+  };
+
+  *var_index = vars->len;
+
+  insert_instr(instrs, *instr_index, new_instr1);
+  insert_instr(instrs, *instr_index, new_instr0);
+  DA_APPEND(*vars, new_var);
+
+  *instr_index += 2;
+  *instr = instrs->items + *instr_index;
+}
+
 static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
                        VarSubstitutions *var_substs, u32 index,
                        u8 *amounts_of_drops_for_structs) {
@@ -1298,10 +1366,12 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
     substitute_var_uses_with_its_src(proc, var_substs->items + i);
   var_substs->len = 0;
 
-  u8 *amounts_of_drops_for_tuples = alloca(varss->items[index].len);
-  memset(amounts_of_drops_for_tuples, 0, varss->items[index].len);
+  u8 *amounts_of_drops_for_tuples = alloca(varss->items[index].len * 2);
+  memset(amounts_of_drops_for_tuples, 0, varss->items[index].len * 2);
 
   for (u32 i = check_offset; i < proc->instrs.len; ++i) {
+    proc = ir->procs.items + index;
+
     EInstr *instr = proc->instrs.items + i;
 
     switch (instr->kind) {
@@ -1338,10 +1408,13 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
 
       Var *var = varss->items[index].items + instr->as.store.index;
       var->moved = false;
+      if (var->name.len == 0)
+        var->can_be_autocasted = true;
       EType *value_type = &instr->as.store.value.type;
       if (var->type.kind == ETypeKindUnit) {
         var->type = type_clone(value_type);
-      } else if (!type_eq(value_type, &var->type)) {
+      } else if (!type_eq(value_type, &var->type) &&
+                 !can_autocast(value_type, &var->type)) {
         Str value_type_str = get_type_str(value_type);
         Str var_type_str = get_type_str(&var->type);
         CERRORF("Cannot assign value of type "STR_FMT" to a variable of type "STR_FMT"\n",
@@ -1358,7 +1431,15 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
 
       Var *dest = varss->items[index].items + instr->as.copy.dest_index;
       dest->moved = false;
+
+      try_autocast(&proc->instrs, varss->items + index, &i,
+                   &instr, &instr->as.copy.src_index, &dest->type);
+
+      dest = varss->items[index].items + instr->as.copy.dest_index;
+
       Var *src = varss->items[index].items + instr->as.copy.src_index;
+      if (src->can_be_autocasted && dest->name.len == 0)
+        dest->can_be_autocasted = true;
       if (dest->type.kind == ETypeKindUnit) {
         dest->type = type_clone(&src->type);
       } else if (!type_eq(&src->type, &dest->type)) {
@@ -1386,6 +1467,14 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
       Var *dest = varss->items[index].items + instr->as.bin_op.dest_index;
       dest->moved = false;
       Var *src0 = varss->items[index].items + instr->as.bin_op.src0_index;
+
+      if (src0->type.kind != ETypeKindPtr)
+        try_autocast(&proc->instrs, varss->items + index, &i,
+                     &instr, &instr->as.bin_op.src1_index, &src0->type);
+
+      dest = varss->items[index].items + instr->as.bin_op.dest_index;
+      src0 = varss->items[index].items + instr->as.bin_op.src0_index;
+
       Var *src1 = varss->items[index].items + instr->as.bin_op.src1_index;
 
       if (!can_do_bin_op(instr->as.bin_op.kind, &src0->type, &src1->type)) {
@@ -1694,6 +1783,9 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
     case EInstrKindRetVal: {
       CHECK_VAR(instr->as.ret_val.index, (Str) {0}, 0, true);
 
+      try_autocast(&proc->instrs, varss->items + index, &i,
+                   &instr, &instr->as.ret_val.index, &proc->return_type);
+
       Var *var = varss->items[index].items + instr->as.ret_val.index;
       if (!type_eq(&var->type, &proc->return_type)) {
         Str var_type_str = get_type_str(&var->type);
@@ -1780,6 +1872,16 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
       CHECK_VAR(instr->as.copy_to_ref.src_index, instr->as.copy_to_ref.src_name, 2, true);
 
       Var *dest = varss->items[index].items + instr->as.copy_to_ref.dest_index;
+
+      if (dest->type.kind == ETypeKindPtr)
+        try_autocast(&proc->instrs, varss->items + index, &i,
+                     &instr, &instr->as.copy_to_ref.src_index,
+                     dest->type.ptr_target);
+      else if (dest->type.kind == ETypeKindArray)
+        try_autocast(&proc->instrs, varss->items + index, &i,
+                     &instr, &instr->as.copy_to_ref.src_index,
+                     dest->type.array_element);
+
       Var *_index = NULL;
       if (instr->as.copy_to_ref.has_offset)
         _index = varss->items[index].items + instr->as.copy_to_ref.dest_offset_index;
@@ -1990,7 +2092,6 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
       CHECK_VAR(instr->as.copy_to_field.src_index, instr->as.copy_to_field.src_name, 1, true);
 
       Var *dest = varss->items[index].items + instr->as.copy_to_field.dest_index;
-      Var *src = varss->items[index].items + instr->as.copy_to_field.src_index;
 
       EType *dest_type = &dest->type;
       if (dest_type->kind == ETypeKindPtr)
@@ -2030,6 +2131,12 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
                                              &dest_type->generics);
         else
           field_type = field->type;
+
+        try_autocast(&proc->instrs, varss->items + index, &i,
+                     &instr, &instr->as.copy_to_field.src_index,
+                     &field_type);
+
+        Var *src = varss->items[index].items + instr->as.copy_to_field.src_index;
 
         if (!type_eq(&src->type, &field_type)) {
           Str field_type_str = get_type_str(&field_type);
@@ -2076,6 +2183,12 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
                   STR_ARG(dest_type->name));
           goto fail;
         }
+
+        try_autocast(&proc->instrs, varss->items + index, &i,
+                     &instr, &instr->as.copy_to_field.src_index,
+                     &field->type);
+
+        Var *src = varss->items[index].items + instr->as.copy_to_field.src_index;
 
         if (!type_eq(&src->type, &field->type)) {
           Str field_type_str = get_type_str(&field->type);
@@ -2240,6 +2353,7 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
             0,
             false,
             false,
+            false,
           };
           DA_APPEND(varss->items[index], new_var);
 
@@ -2365,6 +2479,7 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
               false,
               {},
               0,
+              false,
               false,
               false,
             };
@@ -2543,7 +2658,6 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
       CHECK_VAR(instr->as.copy_to_offset.src_index, instr->as.copy_to_offset.src_name, 1, true);
 
       Var *dest = varss->items[index].items + instr->as.copy_to_offset.dest_index;
-      Var *src = varss->items[index].items + instr->as.copy_to_offset.src_index;
 
       EType *dest_type = &dest->type;
       if (dest_type->kind == ETypeKindPtr)
@@ -2568,6 +2682,13 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
 
       EType *type = dest_type->tuple_types.items +
                     instr->as.copy_to_offset.dest_offset;
+
+      try_autocast(&proc->instrs, varss->items + index, &i,
+                   &instr, &instr->as.copy_to_offset.src_index,
+                   type);
+
+      Var *src = varss->items[index].items + instr->as.copy_to_offset.src_index;
+
       if (tuple_type_contains_unit(type)) {
         type_free(type);
         *type = type_clone(&src->type);
@@ -2708,12 +2829,17 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
 
     case EInstrKindCopyToStatic: {
       Var *dest = varss->items[index].items + instr->as.copy_to_static.dest_index;
-      Var *src = varss->items[index].items + instr->as.copy_to_static.src_index;
 
       if (dest->type.kind != ETypeKindPtr) {
         ERROR("Unreachable\n");
         goto fail;
       }
+
+      try_autocast(&proc->instrs, varss->items + index, &i,
+                   &instr, &instr->as.copy_to_static.src_index,
+                   dest->type.ptr_target);
+
+      Var *src = varss->items[index].items + instr->as.copy_to_static.src_index;
 
       if (!type_eq(&src->type, dest->type.ptr_target)) {
         Str src_type_str = get_type_str(&src->type);

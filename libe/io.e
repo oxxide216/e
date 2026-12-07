@@ -12,14 +12,14 @@ proc print(str: &u8, len: u32)
   # TODO: fix this when compiler will be fixed
   if *&stdout_buffer_len + len as u64 > STDOUT_BUFFER_CAP as u64
     unix::write(1, (&stdout_buffer) as &u8, *&stdout_buffer_len)
-    stdout_buffer_len = 0 as u64
+    stdout_buffer_len = 0
   end
 
   if *&stdout_buffer_len + len as u64 > STDOUT_BUFFER_CAP as u64 ||
-     (len > 0 as u32 && str[len - 1 as u32] == 10 as u8)
-    if *&stdout_buffer_len > 0 as u64
+     (len > 0 && str[len - 1 as u32] == 10)
+    if *&stdout_buffer_len > 0
       unix::write(1, (&stdout_buffer) as &u8, *&stdout_buffer_len)
-      stdout_buffer_len = 0 as u64
+      stdout_buffer_len = 0
     end
     unix::write(1, str, len as u64)
   else
@@ -82,7 +82,7 @@ proc print(num: s64)
   end
 
   if neg
-    buf[63 - len] = 45 as u8
+    buf[63 - len] = 45
     len = len + 1
   end
 
@@ -95,7 +95,7 @@ proc println(num: s64)
 end
 
 proc print(num: u64)
-  if num == 0 as u64
+  if num == 0
     print("0")
     ret
   end
@@ -103,9 +103,9 @@ proc print(num: u64)
   let buf = [u8;; 64]
   let len = 0
 
-  while num > 0 as u64
-    buf[63 - len] = (num % 10 as u64 + 48 as u64) as u8
-    num = num / 10 as u64
+  while num > 0
+    buf[63 - len] = (num % 10 + 48) as u8
+    num = num / 10
     len = len + 1
   end
 
@@ -134,7 +134,7 @@ proc read_file(path: &u8) -> Option<:String:>
   end
 
   unix::read(fd, result, fs.st_size as u64)
-  result[fs.st_size as u64] = 0 as u8
+  result[fs.st_size as u64] = 0
   unix::close(fd)
 
   retval some<:String:>(string(result, fs.st_size as u32))

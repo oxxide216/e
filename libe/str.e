@@ -8,7 +8,7 @@ end
 proc string() -> String
   retval String:
     data = null,
-    len = 0 as u32,
+    len = 0,
   end
 end
 
@@ -34,10 +34,10 @@ end
 
 proc concat(a: &u8, a_len: u32, b: &u8, b_len: u32) -> String
   let len = a_len + b_len
-  let data = mem::alloc(len as u64 + 1 as u64)
+  let data = mem::alloc(len as u64 + 1)
   mem::copy(data,                a, a_len as u64)
   mem::copy(data + a_len as u64, b, b_len as u64)
-  data[len as u64] = 0 as u8
+  data[len as u64] = 0
   retval String:
     data = data,
     len = len,
@@ -70,7 +70,7 @@ proc eq(a: &u8, a_len: u32, b: &u8, b_len: u32) -> bool
     if a[i] != b[i]
       retval false
     end
-    i = i + 1 as u32
+    i = i + 1
   end
 
   retval true
@@ -95,7 +95,7 @@ end
 proc cstr_len(str: &u8) -> u32
   let len = 0 as u32
   while str[len]
-    len = len + 1 as u32
+    len = len + 1
   end
   retval len
 end

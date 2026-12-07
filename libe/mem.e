@@ -19,14 +19,14 @@ const PAGES_PER_REGION = 10
 static first_region: &RegionHeader
 
 proc align(value: u64, base: u64) -> u64
-  if value % base == 0 as u64
+  if value % base == 0
     retval value
   end
   retval value + base - value % base
 end
 
 proc alloc(size: u64) -> &u8
-  if size == 0 as u64
+  if size == 0
     retval null
   end
 
@@ -43,7 +43,7 @@ proc alloc(size: u64) -> &u8
     while segment != null
       if !(segment.is_consumed as bool) &&
          (segment.size == size as u64 ||
-          segment.size >= aligned_size + sizeof SegmentHeader + 8 as u64 as u64)
+          segment.size >= aligned_size + sizeof SegmentHeader + 8)
         break
       end
 
@@ -58,7 +58,7 @@ proc alloc(size: u64) -> &u8
 
         segment = result as &SegmentHeader
         segment.size = size
-        segment.is_consumed = 1 as u64
+        segment.is_consumed = 1
         segment.next = null
 
         segment_ptr := segment
@@ -66,19 +66,19 @@ proc alloc(size: u64) -> &u8
         retval result + sizeof SegmentHeader
       end
     else
-      if segment.size >= aligned_size + sizeof SegmentHeader + 8 as u64
+      if segment.size >= aligned_size + sizeof SegmentHeader + 8
         let next = segment.next
 
         segment.next =
           (segment as &u8 + aligned_size + sizeof SegmentHeader) as &SegmentHeader
         segment.next.size = segment.size - aligned_size - sizeof SegmentHeader
-        segment.next.is_consumed = 0 as u64
+        segment.next.is_consumed = 0
         segment.next.next = next
 
         segment.size = size
       end
 
-      segment.is_consumed = 1 as u64
+      segment.is_consumed = 1
 
       retval segment as &u8 + sizeof SegmentHeader
     end
@@ -100,7 +100,7 @@ proc alloc(size: u64) -> &u8
   end
 
   region.size = region_size - sizeof RegionHeader
-  region.head = 0 as u64
+  region.head = 0
   region.first_segment = null
   region.next = null
 
@@ -111,7 +111,7 @@ proc alloc(size: u64) -> &u8
 
   let segment = result as &SegmentHeader
   segment.size = size
-  segment.is_consumed = 1 as u64
+  segment.is_consumed = 1
   segment.next = null
 
   region.first_segment = segment
@@ -132,7 +132,7 @@ end
 proc free(ptr: &u8)
   if ptr != null
     let segment = (ptr - sizeof SegmentHeader) as &SegmentHeader
-    segment.is_consumed = 0 as u64
+    segment.is_consumed = 0
   end
 end
 
@@ -140,7 +140,7 @@ proc copy(dest: &u8, src: &u8, size: u64)
   let i = 0 as u64
   while i < size
     dest[i] = src[i]
-    i = i + 1 as u64
+    i = i + 1
   end
 end
 
@@ -149,13 +149,13 @@ proc move(dest: &u8, src: &u8, size: u64)
     let i = 0 as u64
     while i < size
       dest[i] = src[i]
-      i = i + 1 as u64
+      i = i + 1
     end
   elif dest > src
     let i = size
-    while i > 0 as u64
-      dest[i - 1 as u64] = src[i - 1 as u64]
-      i = i - 1 as u64
+    while i > 0
+      dest[i - 1] = src[i - 1]
+      i = i - 1
     end
   end
 end
@@ -164,6 +164,6 @@ proc set(dest: &u8, src: u8, size: u64)
   let i = 0 as u64
   while i < size
     dest[i] = src
-    i = i + 1 as u64
+    i = i + 1
   end
 end

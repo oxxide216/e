@@ -501,6 +501,7 @@ typedef struct {
   u32        scope_end_instr;
   bool       returned;
   bool       referred_to;
+  bool       can_be_autocasted;
 } Var;
 
 typedef Da(Var) Vars;

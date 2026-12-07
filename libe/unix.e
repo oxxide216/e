@@ -222,13 +222,13 @@ proc wait4(pid: s64, wstatus: &s32, options: s32) -> s64
 end
 
 proc wtermsig(wstatus: s32) -> s32
-  retval wstatus & 127 as s32
+  retval wstatus & 127
 end
 
 proc wifexited(wstatus: s32) -> bool
-  retval wtermsig(wstatus) == 0 as s32
+  retval wtermsig(wstatus) == 0
 end
 
 proc wexitstatus(wstatus: s32) -> s32
-  retval (wstatus & 65280 as s32) >> 8 as s32
+  retval (wstatus & 65280) >> 8
 end

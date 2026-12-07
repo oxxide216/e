@@ -38,169 +38,169 @@ proc main() -> s64
     Test:
       name = "arrays",
       expect_compilation_failure = false,
-      expected_status = 3 as s32,
+      expected_status = 3,
       expected_output = "",
     end,
     Test:
       name = "asm",
       expect_compilation_failure = false,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "Hello, World!\n",
     end,
     Test:
       name = "break-continue",
       expect_compilation_failure = false,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "",
     end,
     Test:
       name = "const-struct",
       expect_compilation_failure = false,
-      expected_status = 6 as s32,
+      expected_status = 6,
       expected_output = "",
     end,
     Test:
       name = "drop-tuples",
       expect_compilation_failure = false,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "Foo drop!\nFoo drop!\nFoo drop!\n",
     end,
     Test:
       name = "explicit-copy",
       expect_compilation_failure = false,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "Foo copied!\nFoo dropped!\nFoo dropped!\n",
     end,
     Test:
       name = "hello",
       expect_compilation_failure = false,
-      expected_status = 10 as s32,
+      expected_status = 10,
       expected_output = "",
     end,
     Test:
       name = "implicit-copy",
       expect_compilation_failure = false,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "Foo dropped!\nFoo dropped!\n",
     end,
     Test:
       name = "land-lor",
       expect_compilation_failure = false,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "This should happen\ntrue\nfalse\ntrue\nThis should happen\ntrue\n",
     end,
     Test:
       name = "move",
       expect_compilation_failure = true,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "",
     end,
     Test:
       name = "nested-structs",
       expect_compilation_failure = false,
-      expected_status = 17 as s32,
+      expected_status = 17,
       expected_output = "A drop!\nB drop!\n",
     end,
     Test:
       name = "nobreak",
       expect_compilation_failure = false,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "This should happen\n",
     end,
     Test:
       name = "option-invalid",
       expect_compilation_failure = true,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "",
     end,
     Test:
       name = "option-valid",
       expect_compilation_failure = false,
-      expected_status = 1 as s32,
+      expected_status = 1,
       expected_output = "",
     end,
     Test:
       name = "pointers",
       expect_compilation_failure = false,
-      expected_status = 6 as s32,
+      expected_status = 6,
       expected_output = "",
     end,
     Test:
       name = "scope",
       expect_compilation_failure = true,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "",
     end,
     Test:
       name = "sized-arrays",
       expect_compilation_failure = false,
-      expected_status = 14 as s32,
+      expected_status = 14,
       expected_output = "",
     end,
     Test:
       name = "sizeof",
       expect_compilation_failure = false,
-      expected_status = 144 as s32,
+      expected_status = 144,
       expected_output = "",
     end,
     Test:
       name = "static",
       expect_compilation_failure = false,
-      expected_status = 4 as s32,
+      expected_status = 4,
       expected_output = "",
     end,
     Test:
       name = "struct-field-copy",
       expect_compilation_failure = false,
-      expected_status = 10 as s32,
+      expected_status = 10,
       expected_output = "",
     end,
     Test:
       name = "struct-return-no-dest",
       expect_compilation_failure = false,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "",
     end,
     Test:
       name = "structs",
       expect_compilation_failure = false,
-      expected_status = 9 as s32,
+      expected_status = 9,
       expected_output = "drop!\n",
     end,
     Test:
       name = "temp-ref",
       expect_compilation_failure = false,
-      expected_status = 4 as s32,
+      expected_status = 4,
       expected_output = "",
     end,
     Test:
       name = "tuples",
       expect_compilation_failure = false,
-      expected_status = 138 as s32,
+      expected_status = 138,
       expected_output = "",
     end,
     Test:
       name = "union",
       expect_compilation_failure = false,
-      expected_status = 13 as s32,
+      expected_status = 13,
       expected_output = "",
     end,
     Test:
       name = "list-invalid0",
       expect_compilation_failure = true,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "",
     end,
     Test:
       name = "list-invalid1",
       expect_compilation_failure = true,
-      expected_status = 0 as s32,
+      expected_status = 0,
       expected_output = "",
     end,
     Test:
       name = "list-valid",
       expect_compilation_failure = false,
-      expected_status = 13 as s32,
+      expected_status = 13,
       expected_output = "",
     end,
   ]
@@ -231,8 +231,8 @@ proc test(tester: &Tester, index: u32)
 
   let p = Process:
     test_index = index,
-    pid = 0 as s64,
-    output_fd = 0 as s32,
+    pid = 0,
+    output_fd = 0,
     path = str::concat("build/", test.name),
     output = list::list<:u8:>(),
   end
@@ -256,8 +256,8 @@ proc test(tester: &Tester, index: u32)
 end
 
 proc step(tester: &Tester) -> bool
-  if tester.compiling.count == 0 as u32 &&
-     tester.running.count == 0 as u32
+  if tester.compiling.count == 0 &&
+     tester.running.count == 0
     retval false
   end
 
@@ -270,7 +270,7 @@ proc step(tester: &Tester) -> bool
       let test = (*&tests)[index]
 
       if unix::wifexited(status) &&
-         unix::wexitstatus(status) == 0 as s32
+         unix::wexitstatus(status) == 0
         if test.expect_compilation_failure
           set_status(tester, index, Status~Fail)
           io::println("[INFO] Unexpected compilation success")
@@ -316,7 +316,7 @@ proc step(tester: &Tester) -> bool
     elif pid < 0
       list::remove<:Process:>(&tester.compiling, i)
     else
-      i = i + 1 as u32
+      i = i + 1
     end
   end
 
@@ -365,12 +365,12 @@ proc step(tester: &Tester) -> bool
     elif pid < 0
       list::remove<:Process:>(&tester.running, i)
     else
-      i = i + 1 as u32
+      i = i + 1
     end
   end
 
-  retval tester.compiling.count > 0 as u32 ||
-         tester.running.count > 0 as u32
+  retval tester.compiling.count > 0 ||
+         tester.running.count > 0
 end
 
 proc set_status(tester: &Tester, index: u32, status: Status)
@@ -389,9 +389,9 @@ proc print(tester: &Tester)
   while i < tester.statuses.count as s64
     io::print((*&tests)[i].name)
     let j = (*&tests)[i].name.len
-    while j < 24 as u32
+    while j < 24
       io::print(" ")
-      j = j + 1 as u32
+      j = j + 1
     end
     io::print("  [")
     if tester.statuses.items[i] == Status~Ok

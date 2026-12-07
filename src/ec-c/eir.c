@@ -952,7 +952,8 @@ void proc_clone(EIr *ir, Varss *varss, EProc *proc, EProc *out_proc, Vars *out_v
   result.return_type = type_clone(&proc->return_type);
 
   if (result.instrs.len > 0) {
-    result.instrs.items = malloc(result.instrs.len * sizeof(*result.instrs.items));
+    result.instrs.cap = result.instrs.len;
+    result.instrs.items = malloc(result.instrs.cap * sizeof(*result.instrs.items));
     for (u32 i = 0; i < proc->instrs.len; ++i) {
       EInstr *instr = proc->instrs.items + i;
 

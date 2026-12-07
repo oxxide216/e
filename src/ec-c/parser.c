@@ -318,7 +318,7 @@ static void parser_parse_type_impl(Parser *parser) {
 static u32 alloc_var(Parser *parser, Str name, Token token) {
   Vars *vars = parser->varss->items + parser->varss->len - 1;
 
-  Var var = { name, {}, false, {}, 0, false, false };
+  Var var = { name, {}, false, {}, 0, false, false, false };
   DA_APPEND(*vars, var);
 
   emit_instr(
@@ -2994,6 +2994,7 @@ static void parser_parse_proc_impl(Parser *parser) {
       false,
       {},
       0,
+      false,
       false,
       false,
     };
