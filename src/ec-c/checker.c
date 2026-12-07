@@ -2159,8 +2159,8 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
         if (cloned)
           type_free(&field_type);
       } else if (dest_type->kind == ETypeKindStr) {
-        bool is_ptr = str_eq(instr->as.copy_to_field.dest_field_name, STR_LIT("ptr"));
-        if (!is_ptr && !str_eq(instr->as.copy_to_field.dest_field_name, STR_LIT("len"))) {
+        bool is_data = str_eq(instr->as.copy_to_field.dest_field_name, STR_LIT("data"));
+        if (!is_data && !str_eq(instr->as.copy_to_field.dest_field_name, STR_LIT("len"))) {
           CERRORF("Field "STR_FMT" does not exist in str\n",
                   STR_ARG(instr->as.copy_to_field.dest_field_name));
           goto fail;
@@ -2297,15 +2297,15 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
         if (cloned)
           type_free(&field_type);
       } else if (src_type->kind == ETypeKindStr) {
-        bool is_ptr = str_eq(instr->as.copy_from_field.src_field_name, STR_LIT("ptr"));
-        if (!is_ptr && !str_eq(instr->as.copy_from_field.src_field_name, STR_LIT("len"))) {
+        bool is_data = str_eq(instr->as.copy_from_field.src_field_name, STR_LIT("data"));
+        if (!is_data && !str_eq(instr->as.copy_from_field.src_field_name, STR_LIT("len"))) {
           CERRORF("Field "STR_FMT" does not exist in str\n",
                   STR_ARG(instr->as.copy_from_field.src_field_name));
           goto fail;
         }
 
         EType type;
-        if (is_ptr) {
+        if (is_data) {
           do_not_wrap = true;
 
           type = (EType) {
@@ -2338,7 +2338,7 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
           type_free(&type);
         }
 
-        if (is_ptr) {
+        if (is_data) {
           if (instr->as.copy_from_field.take_ref &&
               instr->as.copy_from_field.is_ref_explicit) {
             CERROR("Cannot take a reference to field ptr of type str\n");

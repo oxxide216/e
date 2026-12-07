@@ -239,12 +239,12 @@ proc test(tester: &Tester, index: u32)
 
   p.pid = unix::fork()
   if p.pid == 0
-    let dev_null_fd = unix::open("/dev/null".ptr, O_WRONLY as s32, 0 as s32) as s32
+    let dev_null_fd = unix::open("/dev/null".data, O_WRONLY as s32, 0 as s32) as s32
     unix::dup2(dev_null_fd, 1 as s32)
     unix::dup2(dev_null_fd, 2 as s32)
     let input_name = str::concat(test.name, ".e")
     let input_path = str::concat("tests/", &input_name)
-    let args = [&u8; "./ec".ptr, "-I".ptr, ".".ptr, "-o".ptr,
+    let args = [&u8; "./ec".data, "-I".data, ".".data, "-o".data,
                      p.path.data, input_path.data, null]
     if unix::execve(args[0], &args[0], null as &&u8) < 0
       io::println("[ERROR] execve failed while trying to compile")
@@ -343,7 +343,7 @@ proc step(tester: &Tester) -> bool
       if unix::wexitstatus(status) == test.expected_status &&
          str::eq(tester.running.items[i as u64].output.items,
                  tester.running.items[i as u64].output.count,
-                 test.expected_output.ptr,
+                 test.expected_output.data,
                  test.expected_output.len)
         _status = Status~Ok
       end

@@ -34,7 +34,7 @@ proc println(str: &u8, len: u32)
 end
 
 proc print(str: str)
-  print(str.ptr, str.len)
+  print(str.data, str.len)
 end
 
 proc println(str: str)
@@ -141,5 +141,5 @@ proc read_file(path: &u8) -> Option<:String:>
 end
 
 proc read_file(path: str) -> Option<:String:>
-  retval read_file(path.ptr)
+  retval read_file(path.data)
 end

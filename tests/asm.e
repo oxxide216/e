@@ -1,6 +1,6 @@
 proc main() -> s64
   let str = "Hello, World!\n"
-  let ptr = str.ptr
+  let ptr = str.data
   let len = str.len
   asm "  mov rax,1"
   asm "  mov rdi,1"
