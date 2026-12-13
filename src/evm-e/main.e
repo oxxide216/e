@@ -1,5 +1,6 @@
 use libe::str -> String
 use libe::io
+use libe::mem
 use libe::unix
 
 struct Config
@@ -65,6 +66,27 @@ proc create_config(argc: s32, argv: &&u8) -> Config
     end
 
     i = i + 1
+  end
+
+  if config.input_path == null
+    print_usage(argv[0])
+    io::println("[ERROR] Input file was not provided")
+    unix::exit(1 as u8)
+  end
+
+  if config.output_path.len == 0
+    if str::ends_with(config.input_path, ".eir")
+      config.output_path.len = str::cstr_len(config.input_path) - ".eir".len + 2
+      config.output_path.data = mem::alloc(config.output_path.len as u64 + 1)
+      mem::copy(config.output_path.data,
+                config.input_path,
+                config.output_path.len as u64)
+      config.output_path.data[config.output_path.len - 2] = 46
+      config.output_path.data[config.output_path.len - 1] = 115
+      config.output_path.data[config.output_path.len] = 0
+    else
+      config.output_path = str::concat(config.input_path, ".s")
+    end
   end
 
   retval config
