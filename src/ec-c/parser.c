@@ -1811,14 +1811,12 @@ static void parser_parse_mul_impl(Parser *parser, Str dest_name, u32 dest_index)
   u32 index = parser->ir->procs.items[parser->ir->procs.len - 1].instrs.len - 2;
 
   Token token;
-  u32 temp1_index = (u32) -1;
   while (parser_peek_token(parser, &token) != TokenStatusEOF &&
          (token.id == TT_STAR || token.id == TT_SLASH || token.id == TT_PERC)) {
     parser_next_token(parser, NULL);
 
     index = (u32) -1;
-    if (temp1_index == (u32) -1)
-      temp1_index = alloc_var(parser, (Str) {0}, token);
+    u32 temp1_index = alloc_var(parser, (Str) {0}, token);
 
     parser_parse_unary_expr(parser, (Str) {0}, temp1_index);
 
@@ -1869,14 +1867,12 @@ static void parser_parse_add_impl(Parser *parser, Str dest_name, u32 dest_index)
   u32 index = parser->ir->procs.items[parser->ir->procs.len - 1].instrs.len - 2;
 
   Token token;
-  u32 temp1_index = (u32) -1;
   while (parser_peek_token(parser, &token) != TokenStatusEOF &&
          (token.id == TT_PLUS || token.id == TT_MINUS)) {
     parser_next_token(parser, NULL);
 
     index = (u32) -1;
-    if (temp1_index == (u32) -1)
-      temp1_index = alloc_var(parser, (Str) {0}, token);
+    u32 temp1_index = alloc_var(parser, (Str) {0}, token);
 
     parser_parse_mul(parser, (Str) {0}, temp1_index);
 
@@ -1926,14 +1922,12 @@ static void parser_parse_shift_impl(Parser *parser, Str dest_name, u32 dest_inde
   u32 index = parser->ir->procs.items[parser->ir->procs.len - 1].instrs.len - 2;
 
   Token token;
-  u32 temp1_index = (u32) -1;
   while (parser_peek_token(parser, &token) != TokenStatusEOF &&
          (token.id == TT_LSHIFT || token.id == TT_RSHIFT)) {
     parser_next_token(parser, NULL);
 
     index = (u32) -1;
-    if (temp1_index == (u32) -1)
-      temp1_index = alloc_var(parser, (Str) {0}, token);
+    u32 temp1_index = alloc_var(parser, (Str) {0}, token);
 
     parser_parse_add(parser, (Str) {0}, temp1_index);
 
@@ -1983,14 +1977,12 @@ static void parser_parse_bit_impl(Parser *parser, Str dest_name, u32 dest_index)
   u32 index = parser->ir->procs.items[parser->ir->procs.len - 1].instrs.len - 2;
 
   Token token;
-  u32 temp1_index = (u32) -1;
   while (parser_peek_token(parser, &token) != TokenStatusEOF &&
          token.id == TT_XOR) {
     parser_next_token(parser, NULL);
 
     index = (u32) -1;
-    if (temp1_index == (u32) -1)
-      temp1_index = alloc_var(parser, (Str) {0}, token);
+    u32 temp1_index = alloc_var(parser, (Str) {0}, token);
 
     parser_parse_shift(parser, (Str) {0}, temp1_index);
 
