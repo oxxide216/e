@@ -427,7 +427,7 @@ static bool is_valid_index_mul(u32 mul) {
 static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
                         u32 index, VarLocs *locs, JumpOpt *jump_opt,
                         bool *data_uninit_opt, Str proc_name,
-                        u32 total_space_used) {
+                        u32 total_space_used, Ir *ir) {
   Instr *instr = instrs->items + index;
 
   u32 *dest = get_dest(instr);
@@ -743,14 +743,40 @@ static void write_instr(FILE *stream, Proc *proc, Instrs *instrs,
       if (proc->return_size > 8 && proc->return_size != 16)
         write_cstr(stream, "  push rdi\n");
 
-      if ((instr->kind == InstrKindCallAssign ||
-           instr->kind == InstrKindCallRefAssign) &&
-          loc->size > 8 && loc->size != 16) {
-        write_cstr(stream, "  lea rdi,");
-        write_loc(stream, loc);
-        write_cstr(stream, "\n");
+      if (instr->kind == InstrKindCallAssign ||
+          instr->kind == InstrKindCallRefAssign) {
+        if (loc->size > 8 && loc->size != 16) {
+          write_cstr(stream, "  lea rdi,");
+          write_loc(stream, loc);
+          write_cstr(stream, "\n");
 
-        args_space.regs = 1;
+          args_space.regs = 1;
+        }
+      } else {
+        u32 return_size = 0;
+        bool found = false;
+
+        for (u32 i = 0; i < ir->procs.len; ++i) {
+          if (str_eq(ir->procs.items[i].name, name)) {
+            return_size = ir->procs.items[i].return_size;
+            found = true;
+          }
+        }
+
+        if (!found) {
+          for (u32 i = 0; i < ir->imports.len; ++i) {
+            if (str_eq(ir->imports.items[i].name, name)) {
+              return_size = ir->imports.items[i].return_size;
+              found = true;
+            }
+          }
+        }
+
+        if (return_size > 8 && return_size != 16) {
+          write_cstr(stream, "  mov rdi,0\n");
+
+          args_space.regs = 1;
+        }
       }
     }
 
@@ -1838,7 +1864,7 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
         write_cstr(stream, "  mov ");
         write_loc_of_size(stream, locs.items, 8);
         write_cstr(stream, ",");
-        write_str(stream, arg_regs8[arg_reg]);
+        write_str(stream, arg_regs8[arg_reg++]);
         write_cstr(stream, "\n");
       }
 
@@ -1884,7 +1910,7 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
         for (u32 k = 0; k < locs.cap; ++k)
           locs.items[k].has_imm_value = false;
       write_instr(stream, proc, &proc->instrs, j, &locs, &jump_opt,
-                  &data_uninit_opt, proc->name, total_space_used);
+                  &data_uninit_opt, proc->name, total_space_used, ir);
     }
 
     if (proc->instrs.items[proc->instrs.len].has_label)
@@ -1909,7 +1935,7 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
         for (u32 k = 0; k < locs.cap; ++k)
           locs.items[k].has_imm_value = false;
       write_instr(stream, proc, &proc->last_instrs, j, &locs, &jump_opt,
-                  &data_uninit_opt, proc->name, total_space_used);
+                  &data_uninit_opt, proc->name, total_space_used, ir);
     }
 
     if (proc->last_instrs.items[proc->last_instrs.len].has_label)
@@ -1939,7 +1965,7 @@ void write_ir_as_asm_yasm_x86_64(FILE *stream, Ir *ir, bool debug) {
     free(locs.items);
 
   for (u32 i = 0; i < ir->imports.len; ++i)
-    fprintf(stream, "extern $"STR_FMT"\n", STR_ARG(ir->imports.items[i]));
+    fprintf(stream, "extern $"STR_FMT"\n", STR_ARG(ir->imports.items[i].name));
 
   if (ir->data.len > 0)
     write_cstr(stream, "section '.data'\n");

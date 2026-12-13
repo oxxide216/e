@@ -32,6 +32,15 @@ proc drop(self: &String)
   end
 end
 
+proc copy(self: &String) -> String
+  let result = String:
+    data = mem::alloc(self.len as u64),
+    len = self.len,
+  end
+  mem::copy(result.data, self.data, result.len as u64)
+  retval result
+end
+
 proc concat(a: &u8, a_len: u32, b: &u8, b_len: u32) -> String
   let len = a_len + b_len
   let data = mem::alloc(len as u64 + 1)
@@ -58,6 +67,22 @@ end
 
 proc concat(a: &String, b: &String) -> String
   retval concat(a.data, a.len, b.data, b.len)
+end
+
+proc concat(a: str, b: &u8) -> String
+  retval concat(a.data, a.len, b, cstr_len(b))
+end
+
+proc concat(a: &String, b: &u8) -> String
+  retval concat(a.data, a.len, b, cstr_len(b))
+end
+
+proc concat(a: &u8, b: str) -> String
+  retval concat(a, cstr_len(a), b.data, b.len)
+end
+
+proc concat(a: &u8, b: &String) -> String
+  retval concat(a, cstr_len(a), b.data, b.len)
 end
 
 proc eq(a: &u8, a_len: u32, b: &u8, b_len: u32) -> bool
@@ -90,6 +115,22 @@ end
 
 proc eq(a: &String, b: &String) -> bool
   retval eq(a.data, a.len, b.data, b.len)
+end
+
+proc eq(a: str, b: &u8) -> bool
+  retval eq(a.data, a.len, b, cstr_len(b))
+end
+
+proc eq(a: &String, b: &u8) -> bool
+  retval eq(a.data, a.len, b, cstr_len(b))
+end
+
+proc eq(a: &u8, b: str) -> bool
+  retval eq(a, cstr_len(a), b.data, b.len)
+end
+
+proc eq(a: &u8, b: &String) -> bool
+  retval eq(a, cstr_len(a), b.data, b.len)
 end
 
 proc cstr_len(str: &u8) -> u32

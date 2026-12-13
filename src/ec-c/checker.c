@@ -1586,9 +1586,11 @@ static bool check_proc(EIr *ir, EIr *caller_ir, Varss *varss, Arena *arena,
             goto fail;
           }
 
-          if (!handle_generic_callee(ir, instr->as.call.callee_ir, callee_varss, arena, callee,
-                                     &arg_types.items[0]->ptr_target->generics,
-                                     amounts_of_drops_for_structs))
+          callee =
+            handle_generic_callee(ir, instr->as.call.callee_ir, callee_varss, arena, callee,
+                                  &arg_types.items[0]->ptr_target->generics,
+                                  amounts_of_drops_for_structs);
+          if (!callee)
             goto fail;
         }
       } else {

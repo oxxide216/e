@@ -13,6 +13,12 @@ src = src/evm-c/**.c src/common-c/**.c
 cflags = $cflags
 incpath = $build_dir
 
+[evm-e]
+type = custom
+cmd = ./ec -I . -o evm-e src/evm-e/main.e
+src = src/evm-e/**.e libe/**.e
+deps = ec evm
+
 [esm]
 src = src/esm-c/**.c src/common-c/**.c
 cflags = $cflags

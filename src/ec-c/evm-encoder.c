@@ -222,30 +222,6 @@ static Str mangle_proc_name(EProc *proc, EModulePath *path) {
   return sb_to_str(sb);
 }
 
-static Str mangle_callee_name(Str name, Indices *arg_indices,
-                              EType *return_type, Vars *vars,
-                              EModulePath *path) {
-  StringBuilder sb = {0};
-  for (u32 i = 0; i < path->len; ++i) {
-    sb_push_str(&sb, path->items[i]);
-    sb_push_str(&sb, STR_LIT("??"));
-  }
-  u32 index;
-  while ((index = str_find(name, STR_LIT("::"))) != (u32) -1) {
-    name.ptr += index + 2;
-    name.len -= index + 2;
-  }
-  sb_push_str(&sb, name);
-  sb_push_u32(&sb, arg_indices->len);
-  for (u32 i = 0; i < arg_indices->len; ++i) {
-    Var *var = vars->items + arg_indices->items[i];
-    sb_push_type_hash(&sb, &var->type);
-  }
-  sb_push_char(&sb, '?');
-  sb_push_type_hash(&sb, return_type);
-  return sb_to_str(sb);
-}
-
 static void encode_procs_no_len(FILE *stream, EIr *ir,
                                 EModulePath *path,
                                 Varss *varss,
@@ -339,17 +315,12 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
           EProc *callee =
             instr->as.call.callee_ir->procs.items +
             instr->as.call.callee_index;
-          EType *return_type = &callee->return_type;
           EModulePath temp_path =
             get_proc_path(ir, instr->as.call.name,
                           &instr->as.call.arg_indices,
                           varss->items + i, path,
                           str_eq(instr->as.call.name, STR_LIT("drop")));
-          Str mangled_name =
-            mangle_callee_name(instr->as.call.name,
-                               &instr->as.call.arg_indices,
-                               return_type, varss->items + i,
-                               &temp_path);
+          Str mangled_name = mangle_proc_name(callee, &temp_path);
           encode_str(stream, mangled_name);
           free(mangled_name.ptr);
           if (temp_path.items != path->items)
@@ -379,11 +350,7 @@ static void encode_procs_no_len(FILE *stream, EIr *ir,
             get_proc_path(ir, instr->as.call_assign.name,
                           &instr->as.call_assign.arg_indices,
                           varss->items + i, path, false);
-          Str mangled_name =
-            mangle_callee_name(instr->as.call_assign.name,
-                               &instr->as.call_assign.arg_indices,
-                               return_type, varss->items + i,
-                               &temp_path);
+          Str mangled_name = mangle_proc_name(callee, &temp_path);
           encode_str(stream, mangled_name);
           free(mangled_name.ptr);
           if (temp_path.items != path->items)
@@ -768,6 +735,8 @@ static void encode_procs_as_imports_no_len(FILE *stream,
     Str mangled_name = mangle_proc_name(procs->items + i, path);
     encode_str(stream, mangled_name);
     free(mangled_name.ptr);
+    u32 return_size = get_type_size(&procs->items[i].return_type);
+    fwrite(&return_size, sizeof(return_size), 1, stream);
   }
 }
 

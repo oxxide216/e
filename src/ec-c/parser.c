@@ -358,21 +358,21 @@ static void end_vars_scope(Parser *parser, u32 prev_begin, u32 end) {
 
       vars->items[i - 1].referred_to = true;
 
-      u32 ptr = alloc_var(parser, (Str) {0}, (Token) {0});
+      u32 ptr_index = alloc_var(parser, (Str) {0}, (Token) {0});
       emit_instr(
         &parser->ir->procs,
         (Token) {},
         EInstrKindRef,
         .ref = {
           {},
-          ptr,
+          ptr_index,
           vars->items[i - 1].name,
           i - 1,
           true,
         },
       );
 
-      DA_APPEND(arg_indices, ptr);
+      DA_APPEND(arg_indices, ptr_index);
 
       emit_instr(
         &parser->ir->procs,
@@ -568,10 +568,11 @@ static void backpatch_dest(EProc *proc, u32 starting_index, Str new_dest_name,
 
 static void backpatch_dest_ref(EProc *proc, Vars *vars, u32 starting_index,
                                Str new_dest_name, u32 new_dest_index,
-                               u32 prev_dest_index, Token *token) {
+                               u32 prev_dest_index, u32 alloc_index,
+                               Token *token) {
   u32 first_index = (u32) -1;
 
-  for (u32 i = starting_index + 1; i > 0; --i) {
+  for (u32 i = starting_index + 2; i > 0; --i) {
     EInstr *instr = proc->instrs.items + i - 1;
 
     switch (instr->kind) {
@@ -696,6 +697,8 @@ static void backpatch_dest_ref(EProc *proc, Vars *vars, u32 starting_index,
       false,
     };
     instr->as.ref = ref;
+
+    remove_instr(&proc->instrs, alloc_index);
   } else if (instr->kind == EInstrKindCopyFromRef) {
     instr->as.copy_from_ref.take_ref = true;
     instr->as.copy_from_ref.is_ref_explicit = true;
@@ -1700,13 +1703,14 @@ static void parser_parse_post_expr_impl(Parser *parser, Str dest_name,
       },
     );
   } else {
-    remove_instr(&parser->ir->procs.items[parser->ir->procs.len - 1].instrs, alloc_index);
     EProc *proc = parser->ir->procs.items + parser->ir->procs.len - 1;
     Vars *vars = parser->varss->items + parser->varss->len - 1;
-    if (ref_token)
-      backpatch_dest_ref(proc, vars, index, dest_name, dest_index, temp0_index, &token);
-    else
+    if (ref_token) {
+      backpatch_dest_ref(proc, vars, index, dest_name, dest_index, temp0_index, alloc_index, &token);
+    } else {
+      remove_instr(&proc->instrs, alloc_index);
       backpatch_dest(proc, index, dest_name, dest_index, temp0_index);
+    }
     if (vars->items[temp0_index].type.kind != ETypeKindUnit)
       vars->items[dest_index].type = type_clone(&vars->items[temp0_index].type);
   }

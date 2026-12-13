@@ -280,7 +280,13 @@ typedef struct {
 
 typedef Da(Uninit) Uninits;
 
-typedef Da(Str) Imports;
+typedef struct {
+  Str name;
+  // Needed only if this import is a procedure
+  u32 return_size;
+} Import;
+
+typedef Da(Import) Imports;
 
 typedef struct {
   Procs   procs;
