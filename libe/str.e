@@ -41,6 +41,8 @@ proc copy(self: &String) -> String
   retval result
 end
 
+# concat
+
 proc concat(a: &u8, a_len: u32, b: &u8, b_len: u32) -> String
   let len = a_len + b_len
   let data = mem::alloc(len as u64 + 1)
@@ -84,6 +86,8 @@ end
 proc concat(a: &u8, b: &String) -> String
   retval concat(a, cstr_len(a), b.data, b.len)
 end
+
+# eq
 
 proc eq(a: &u8, a_len: u32, b: &u8, b_len: u32) -> bool
   if a_len != b_len
@@ -131,6 +135,56 @@ end
 
 proc eq(a: &u8, b: &String) -> bool
   retval eq(a, cstr_len(a), b.data, b.len)
+end
+
+# ends_with
+
+proc ends_with(a: &u8, a_len: u32, b: &u8, b_len: u32) -> bool
+  if a_len < b_len
+    retval false
+  end
+
+  let i = 0 as u32
+  while i < b_len
+    if a[i + a_len - b_len] != b[i]
+      retval false
+    end
+    i = i + 1
+  end
+
+  retval true
+end
+
+proc ends_with(a: str, b: str) -> bool
+  retval ends_with(a.data, a.len, b.data, b.len)
+end
+
+proc ends_with(a: str, b: &String) -> bool
+  retval ends_with(a.data, a.len, b.data, b.len)
+end
+
+proc ends_with(a: &String, b: str) -> bool
+  retval ends_with(a.data, a.len, b.data, b.len)
+end
+
+proc ends_with(a: &String, b: &String) -> bool
+  retval ends_with(a.data, a.len, b.data, b.len)
+end
+
+proc ends_with(a: str, b: &u8) -> bool
+  retval ends_with(a.data, a.len, b, cstr_len(b))
+end
+
+proc ends_with(a: &String, b: &u8) -> bool
+  retval ends_with(a.data, a.len, b, cstr_len(b))
+end
+
+proc ends_with(a: &u8, b: str) -> bool
+  retval ends_with(a, cstr_len(a), b.data, b.len)
+end
+
+proc ends_with(a: &u8, b: &String) -> bool
+  retval ends_with(a, cstr_len(a), b.data, b.len)
 end
 
 proc cstr_len(str: &u8) -> u32
